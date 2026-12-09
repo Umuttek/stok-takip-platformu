@@ -21,3 +21,18 @@ Projeyi .NET 10 ve PostgreSQL ile geliştiriyoruz. Çalıştırmak için ikisini
     dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=StokTakipDb;Username=postgres;Password=sifreniz"
 Sonrasında dotnet run komutuyla proje çalışıyor.
 Şu an tablolarımızın sadece C# sınıflarını yazdık, veritabanında henüz oluşmadılar. Migration işlemlerini 2. haftada yapacağız.
+
+## Web API
+
+Web API, api klasöründe ayrı bir proje olarak duruyor ve web sitesiyle aynı veritabanını kullanıyor. Veritabanı tablolarını web projesindeki migration'lar oluşturuyor, bu yüzden önce web klasöründe `dotnet ef database update` çalıştırılmalı.
+
+API'nin de kendi gizli ayarları var. api klasöründe şu komutları çalıştırıyoruz:
+
+    dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=StokTakipDb;Username=postgres;Password=sifreniz"
+    dotnet user-secrets set "Jwt:Anahtar" "en-az-32-karakterlik-uzun-bir-gizli-anahtar"
+
+Sonra `dotnet run` ile API'yi başlatıyoruz. Swagger arayüzü şu adreste açılıyor:
+
+    http://localhost:5237/swagger
+
+Uç noktaların çoğu giriş gerektiriyor. Swagger'da önce `POST /api/auth/giris` ile giriş yapıp dönen token'ı kopyalıyoruz, sonra sağ üstteki Authorize butonuna yapıştırıyoruz. Bundan sonra diğer uç noktaları test edebiliyoruz.
