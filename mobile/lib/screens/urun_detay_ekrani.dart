@@ -59,7 +59,43 @@ class _UrunDetayEkraniState extends State<UrunDetayEkrani> {
       _guncelVeriyiGetir();
     }
   }
+  Future<void> _sil() async {
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ürünü sil'),
+        content: Text('"${_urun.ad}" silinsin mi? Bu işlem geri alınamaz.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
+    );
+    if (onay != true || !mounted) return;
 
+    try {
+      await _servis.sil(_urun.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${_urun.ad} silindi.')),
+      );
+      Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.mesaj)),
+      );
+    }
+  }
   Future<void> _stokHareketAc(String tur) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -109,6 +145,12 @@ class _UrunDetayEkraniState extends State<UrunDetayEkrani> {
               onPressed: _duzenleAc,
               icon: const Icon(Icons.edit_outlined),
               tooltip: 'Ürünü Düzenle',
+            ),
+                      if (_yoneticiMi)
+            IconButton(
+              onPressed: _sil,
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Ürünü Sil',
             ),
           IconButton(
             onPressed: _yukleniyor ? null : _guncelVeriyiGetir,
