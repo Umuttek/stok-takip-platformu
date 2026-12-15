@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using StokTakip.Api.Dtos;
 using StokTakip.Data;
 using StokTakip.Models;
@@ -182,7 +183,31 @@ public class UrunlerController : ControllerBase
         urun.Kategori = kategori;
         return Ok(UrunCevabiOlustur(urun, tumDepolar, hareketler));
     }
-
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Yonetici")]
+    public async Task<IActionResult> Sil(int id)
+    {
+        var urun = await _db.Urunler.FindAsync(id);
+        if (urun == null)
+            return NotFound(new { mesaj = "Ürün bulunamadı." });
+        if (urun.MevcutMiktar > 0)
+            return Conflict(new
+            {
+                mesaj = $"Stokta {urun.MevcutMiktar} adet varken ürün silinemez. Önce stok çıkışı yapın."
+            });
+        var hareketler = await _db.StokHareketleri
+            .Where(h => h.UrunId == id)
+            .ToListAsync();
+        var talepler = await _db.StokIstekleri
+            .Where(t => t.UrunId == id)
+            .ToListAsync();
+        _db.StokHareketleri.RemoveRange(hareketler);
+        _db.StokIstekleri.RemoveRange(talepler);
+        _db.Urunler.Remove(urun);
+        await _db.SaveChangesAsync();
+        FotografSil(id);
+        return NoContent();
+    }
     private async Task<string> SonrakiUrunKodunuUretAsync()
     {
         var mevcutKodlar = await _db.Urunler
