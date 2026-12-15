@@ -67,4 +67,7 @@ class UrunServisi {
     });
     return Urun.fromJson(cevap as Map<String, dynamic>);
   }
+  Future<void> sil(int id) async {
+    await _api.delete('/api/urunler/$id');
+  }
 }
