@@ -31,4 +31,15 @@ public class StokHareketiEkleIstegi
     [Range(1, 1_000_000, ErrorMessage = "Miktar en az 1 olmalıdır.")]
     public int Miktar { get; set; }
 }
+public class StokHareketiGuncelleIstegi
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Lütfen işlemin yapılacağı depoyu seçin.")]
+    public int DepoId { get; set; }
 
+    [Required(ErrorMessage = "Hareket türü zorunludur.")]
+    [RegularExpression("^(Giris|Cikis)$", ErrorMessage = "Hareket türü 'Giris' veya 'Cikis' olmalıdır.")]
+    public string HareketTuru { get; set; } = "Giris";
+
+    [Range(1, 1_000_000, ErrorMessage = "Miktar en az 1 olmalıdır.")]
+    public int Miktar { get; set; }
+}
