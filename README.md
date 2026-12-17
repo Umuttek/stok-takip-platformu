@@ -36,3 +36,20 @@ Sonra `dotnet run` ile API'yi başlatıyoruz. Swagger arayüzü şu adreste aç�
     http://localhost:5237/swagger
 
 Uç noktaların çoğu giriş gerektiriyor. Swagger'da önce `POST /api/auth/giris` ile giriş yapıp dönen token'ı kopyalıyoruz, sonra sağ üstteki Authorize butonuna yapıştırıyoruz. Bundan sonra diğer uç noktaları test edebiliyoruz.
+
+### Uç noktalar
+
+Ürünler (ekleme, güncelleme ve silme yalnızca Yönetici rolüne açık):
+- GET /api/urunler: Ürünleri listeler, `arama` parametresiyle ada veya koda göre arar
+- GET /api/urunler/{id}: Tek ürünü depo stoklarıyla getirir
+- GET /api/urunler/kritik: Kritik stok seviyesindeki ürünleri listeler
+- POST /api/urunler: Yeni ürün ekler
+- PUT /api/urunler/{id}: Ürünü günceller
+- DELETE /api/urunler/{id}: Stoğu sıfır olan ürünü siler
+
+Stok hareketleri (güncelleme ve silme yalnızca Yönetici rolüne açık):
+- GET /api/stok-hareketleri: Hareketleri listeler, `urunId` ve `depoId` ile filtrelenebilir
+- GET /api/stok-hareketleri/{id}: Tek hareketi getirir
+- POST /api/stok-hareketleri: Stok girişi veya çıkışı ekler
+- PUT /api/stok-hareketleri/{id}: Hareketi günceller, stok miktarlarını yeniden hesaplar
+- DELETE /api/stok-hareketleri/{id}: Hareketi siler, stok eksiye düşecekse izin vermez
