@@ -65,7 +65,34 @@ public class UrunlerController : ControllerBase
             .ToList();
         return Ok(cevap);
     }
+    [HttpGet("kritik")]
+    public async Task<ActionResult<List<UrunCevabi>>> KritikStoktakiler()
+    {
+        var urunler = await _db.Urunler
+            .AsNoTracking()
+            .Include(u => u.Kategori)
+            .Where(u => u.MevcutMiktar <= u.KritikStokSeviyesi)
+            .OrderBy(u => u.MevcutMiktar)
+            .ToListAsync();
 
+        var urunIdleri = urunler.Select(u => u.Id).ToList();
+
+        var tumDepolar = await _db.Depolar
+            .AsNoTracking()
+            .OrderBy(d => d.Ad)
+            .ToListAsync();
+
+        var hareketler = await _db.StokHareketleri
+            .AsNoTracking()
+            .Where(h => urunIdleri.Contains(h.UrunId))
+            .ToListAsync();
+
+        var cevap = urunler
+            .Select(u => UrunCevabiOlustur(u, tumDepolar, hareketler))
+            .ToList();
+
+        return Ok(cevap);
+    }
     [HttpGet("{id:int}")]
     public async Task<ActionResult<UrunCevabi>> Getir(int id)
     {
@@ -145,7 +172,6 @@ public class UrunlerController : ControllerBase
             new { id = urun.Id },
             UrunCevabiOlustur(urun, tumDepolar, new List<StokHareketi> { hareket }));
     }
-
     [HttpPut("{id:int}")]
     [Authorize(Roles = "Yonetici")]
     public async Task<ActionResult<UrunCevabi>> Guncelle(int id, UrunGuncelleIstegi istek)
