@@ -31,5 +31,27 @@ class StokHareketServisi {
     });
     return StokHareketi.fromJson(cevap as Map<String, dynamic>);
   }
-}
 
+  Future<StokHareketi> getir(int id) async {
+    final cevap = await _api.get('/api/stok-hareketleri/$id');
+    return StokHareketi.fromJson(cevap as Map<String, dynamic>);
+  }
+
+  Future<StokHareketi> guncelle({
+    required int id,
+    required int depoId,
+    required String hareketTuru,
+    required int miktar,
+  }) async {
+    final cevap = await _api.put('/api/stok-hareketleri/$id', {
+      'depoId': depoId,
+      'hareketTuru': hareketTuru,
+      'miktar': miktar,
+    });
+    return StokHareketi.fromJson(cevap as Map<String, dynamic>);
+  }
+
+  Future<void> sil(int id) async {
+    await _api.delete('/api/stok-hareketleri/$id');
+  }
+}
