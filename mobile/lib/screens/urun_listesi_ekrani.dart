@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../models/kategori.dart';
 import '../models/urun.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
+import '../services/kategori_servisi.dart';
 import '../services/urun_servisi.dart';
 import 'urun_detay_ekrani.dart';
 import 'urun_form_ekrani.dart';
@@ -15,18 +17,32 @@ class UrunListesiEkrani extends StatefulWidget {
 
 class _UrunListesiEkraniState extends State<UrunListesiEkrani> {
   final _servis = UrunServisi();
+  final _kategoriServisi = KategoriServisi();
   final _aramaController = TextEditingController();
   Timer? _aramaZamanlayici;
   List<Urun> _urunler = [];
   bool _yukleniyor = true;
   String? _hata;
 
+  List<Kategori> _kategoriler = [];
+  int? _seciliKategoriId;
+  bool _sadeceKritik = false;
+
   bool get _yoneticiMi => AuthService.instance.aktifOturum?.yoneticiMi ?? false;
+
+  List<Urun> get _gorunenUrunler => _urunler.where((urun) {
+        if (_sadeceKritik && !urun.kritikSeviyede) return false;
+        if (_seciliKategoriId != null && urun.kategoriId != _seciliKategoriId) {
+          return false;
+        }
+        return true;
+      }).toList();
 
   @override
   void initState() {
     super.initState();
     _yukle();
+    _kategorileriYukle();
   }
 
   @override
@@ -57,9 +73,26 @@ class _UrunListesiEkraniState extends State<UrunListesiEkrani> {
     }
   }
 
+  Future<void> _kategorileriYukle() async {
+    try {
+      final kategoriler = await _kategoriServisi.listele();
+      if (!mounted) return;
+      setState(() => _kategoriler = kategoriler);
+    } on ApiException {
+      // Kategoriler gelmezse sadece kategori çipleri görünmez; liste çalışmaya devam eder.
+    }
+  }
+
   void _aramaDegisti(String metin) {
     _aramaZamanlayici?.cancel();
     _aramaZamanlayici = Timer(const Duration(milliseconds: 400), _yukle);
+  }
+
+  void _filtreleriTemizle() {
+    setState(() {
+      _seciliKategoriId = null;
+      _sadeceKritik = false;
+    });
   }
 
   Future<void> _detayaGit(Urun urun) async {
@@ -103,7 +136,40 @@ class _UrunListesiEkraniState extends State<UrunListesiEkrani> {
               ),
             ),
           ),
+          _filtreCubugu(),
           Expanded(child: _icerik()),
+        ],
+      ),
+    );
+  }
+
+  Widget _filtreCubugu() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Row(
+        children: [
+          FilterChip(
+            label: const Text('Sadece kritik'),
+            avatar: const Icon(Icons.warning_amber_rounded, size: 18),
+            selected: _sadeceKritik,
+            onSelected: (secili) => setState(() => _sadeceKritik = secili),
+          ),
+          const SizedBox(width: 8),
+          ChoiceChip(
+            label: const Text('Tümü'),
+            selected: _seciliKategoriId == null,
+            onSelected: (_) => setState(() => _seciliKategoriId = null),
+          ),
+          for (final kategori in _kategoriler) ...[
+            const SizedBox(width: 8),
+            ChoiceChip(
+              label: Text(kategori.ad),
+              selected: _seciliKategoriId == kategori.id,
+              onSelected: (_) =>
+                  setState(() => _seciliKategoriId = kategori.id),
+            ),
+          ],
         ],
       ),
     );
@@ -137,13 +203,32 @@ class _UrunListesiEkraniState extends State<UrunListesiEkrani> {
     if (_urunler.isEmpty) {
       return const Center(child: Text('Ürün bulunamadı.'));
     }
+
+    final urunler = _gorunenUrunler;
+    if (urunler.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Seçili filtrelere uyan ürün yok.'),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _filtreleriTemizle,
+              icon: const Icon(Icons.filter_alt_off_outlined),
+              label: const Text('Filtreleri temizle'),
+            ),
+          ],
+        ),
+      );
+    }
+
     return RefreshIndicator(
       onRefresh: _yukle,
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
-        itemCount: _urunler.length,
+        itemCount: urunler.length,
         separatorBuilder: (context, index) => const SizedBox(height: 8),
-        itemBuilder: (context, index) => _urunKarti(_urunler[index]),
+        itemBuilder: (context, index) => _urunKarti(urunler[index]),
       ),
     );
   }
