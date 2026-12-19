@@ -9,6 +9,7 @@ import 'kullanici_ekle_ekrani.dart';
 import 'stok_hareket_ekrani.dart';
 import 'urun_form_ekrani.dart';
 import 'urun_listesi_ekrani.dart';
+import 'stok_hareket_gecmisi_ekrani.dart';
 
 class _Islem {
   final IconData ikon;
@@ -25,6 +26,7 @@ Widget _urunEkleEkrani() => const UrunFormEkrani();
 Widget _depolarEkrani() => const DepolarEkrani();
 Widget _stokHareketEkrani() => const StokHareketEkrani();
 Widget _satisYapEkrani() => const StokHareketEkrani(baslangicTuru: 'Cikis');
+Widget _stokHareketGecmisiEkrani() => const StokHareketGecmisiEkrani();
 
 class _Istatistik {
   final IconData ikon;
@@ -72,6 +74,9 @@ const _yoneticiIslemleri = [
   _Islem(Icons.person_add_alt_1_rounded, 'Yeni Kullanıcı Ekle',
       'Yönetici veya çalışan hesabı aç', Color(0xFF7C3AED),
       ekran: _kullaniciEkleEkrani),
+        _Islem(Icons.history_rounded, 'Stok Hareketleri',
+      'Giriş ve çıkış geçmişini gör', Color(0xFF6366F1),
+      ekran: _stokHareketGecmisiEkrani),
 ];
 
 const _calisanIslemleri = [
@@ -87,6 +92,9 @@ const _calisanIslemleri = [
   _Islem(Icons.warehouse_rounded, 'Depolar',
       'Depoları ve zimmetli ürünleri görüntüle', Color(0xFF0EA5E9),
       ekran: _depolarEkrani),
+        _Islem(Icons.history_rounded, 'Stok Hareketleri',
+      'Giriş ve çıkış geçmişini gör', Color(0xFF6366F1),
+      ekran: _stokHareketGecmisiEkrani),
 ];
 
 /// Role göre doğru ana ekranı seçer.
