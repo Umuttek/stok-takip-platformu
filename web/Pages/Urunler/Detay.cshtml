@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = $"{Model.Urun.Ad} - Ürün Detayı";
     var yonetici = User.IsInRole("Yonetici");
-    var kritik = Model.Urun.KritikMi;
+    var kritik = Model.KritikDepolar.Count > 0;
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 sayfa-baslik-bar">
@@ -14,14 +14,24 @@
         </ol>
     </nav>
     <div class="aksiyon-grup d-flex flex-wrap gap-2">
-        <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Giris" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@Model.VarsayilanDepoId"
-           class="btn btn-sm btn-success fw-semibold">+ Stok Girişi</a>
-        <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Cikis" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@Model.VarsayilanDepoId"
-           class="btn btn-sm btn-danger fw-semibold">- Stok Çıkışı</a>
         @if (yonetici)
         {
+            <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Giris" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@Model.VarsayilanDepoId"
+               class="btn btn-sm btn-success fw-semibold">+ Stok Girişi</a>
+            <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Cikis" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@Model.VarsayilanDepoId"
+               class="btn btn-sm btn-danger fw-semibold">- Stok Çıkışı</a>
             <a asp-page="Duzenle" asp-route-id="@Model.Urun.Id" class="btn btn-sm btn-primary fw-semibold">Ürünü Düzenle</a>
             <a asp-page="Sil" asp-route-id="@Model.Urun.Id" class="btn btn-sm btn-outline-danger">Sil</a>
+        }
+        else
+        {
+            <a asp-page="/Satis/Yap" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@Model.VarsayilanDepoId"
+               class="btn btn-sm btn-success fw-semibold">Satış Yap</a>
+            @if (kritik)
+            {
+                <a asp-page="/StokTalepleri/Olustur" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@Model.KritikDepolar.First().DepoId"
+                   class="btn btn-sm btn-danger fw-semibold">Yöneticiye Bildir</a>
+            }
         }
     </div>
 </div>
@@ -30,10 +40,20 @@
 {
     <div class="alert alert-warning border-warning shadow-sm d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
         <div>
-            <strong>Kritik Stok Uyarısı:</strong> Bu ürünün mevcut stoğu (<strong>@Model.Urun.MevcutMiktar</strong>), kritik stok seviyesinin (<strong>@Model.Urun.KritikStokSeviyesi</strong>) altında veya bu seviyeye eşit.
+            <strong>Depo Kritik Stok Uyarısı:</strong>
+            @string.Join(", ", Model.KritikDepolar.Select(d => $"{d.DepoAdi} ({d.MevcutMiktar}/{d.KritikSeviye})"))
+            @(Model.KritikDepolar.Count == 1 ? "deposunda" : "depolarında") kritik stok seviyesinin altında veya eşit.
         </div>
-        <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Giris" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@Model.VarsayilanDepoId"
-           class="btn btn-sm btn-warning fw-semibold">+ Hemen Stok Ekle</a>
+        @if (yonetici)
+        {
+            <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Giris" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@Model.KritikDepolar.First().DepoId"
+               class="btn btn-sm btn-warning fw-semibold">+ Stok Ekle / Transfer Et</a>
+        }
+        else
+        {
+            <a asp-page="/StokTalepleri/Olustur" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@Model.KritikDepolar.First().DepoId"
+               class="btn btn-sm btn-danger fw-semibold">Yöneticiye Bildir</a>
+        }
     </div>
 }
 
@@ -63,7 +83,7 @@
                         </span>
                     }
                     <span class="badge @(kritik ? "text-bg-danger" : "text-bg-success") px-3 py-2">
-                        @(kritik ? "Kritik Stok" : "Stok Yeterli")
+                        @(kritik ? $"{Model.KritikDepolar.Count} Depoda Kritik" : "Tüm Depolarda Yeterli")
                     </span>
                 </div>
 
@@ -71,15 +91,15 @@
                     <div class="col-6">
                         <div class="p-3 rounded-3 bg-body-tertiary border">
                             <div class="fs-2 fw-bold @(kritik ? "text-danger" : "text-primary")">@Model.Urun.MevcutMiktar</div>
-                            <div class="fw-semibold small">Mevcut Miktar</div>
-                            <div class="text-muted small">Toplam stok adeti</div>
+                            <div class="fw-semibold small">Toplam Stok</div>
+                            <div class="text-muted small">Tüm depolar toplamı</div>
                         </div>
                     </div>
                     <div class="col-6">
                         <div class="p-3 rounded-3 bg-body-tertiary border">
-                            <div class="fs-2 fw-bold text-secondary">@Model.Urun.KritikStokSeviyesi</div>
-                            <div class="fw-semibold small">Kritik Stok Seviyesi</div>
-                            <div class="text-muted small">Uyarı eşiği</div>
+                            <div class="fs-2 fw-bold @(kritik ? "text-danger" : "text-success")">@Model.KritikDepolar.Count</div>
+                            <div class="fw-semibold small">Kritik Depo</div>
+                            <div class="text-muted small">Depo bazlı eşiğe göre</div>
                         </div>
                     </div>
                 </div>
@@ -103,16 +123,15 @@
         </div>
     </div>
 
-    <!-- Sağ Sütun: Depo Zimmet Dağılımı ve Son Stok Hareketleri -->
+    <!-- Sağ Sütun: Depo Bazlı Zimmet, Kritik Seviye ve Son Stok Hareketleri -->
     <div class="col-lg-7">
-        <!-- Depo Zimmet Dağılımı (Mobil ile birebir) -->
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
                 <div>
-                    <h5 class="mb-0 fw-bold">Depo Zimmet Dağılımı</h5>
-                    <small class="text-muted">Ürünün kayıtlı depolardaki net stok dağılımı (Stok miktarına göre sıralı)</small>
+                    <h5 class="mb-0 fw-bold">Depo Zimmet ve Kritik Stok Dağılımı</h5>
+                    <small class="text-muted">Her depo için mevcut stok, kritik eşik ve transfer edilebilir ihtiyaç fazlası</small>
                 </div>
-                <span class="badge text-bg-secondary">@Model.DepoStoklari.Count(d => d.Miktar > 0) / @Model.DepoStoklari.Count depoda</span>
+                <span class="badge text-bg-secondary">@Model.DepoStoklari.Count(d => d.MevcutMiktar > 0) / @Model.DepoStoklari.Count depoda</span>
             </div>
             @if (Model.DepoStoklari.Count == 0)
             {
@@ -125,29 +144,70 @@
                 <ul class="list-group list-group-flush">
                     @foreach (var d in Model.DepoStoklari)
                     {
-                        var stokVar = d.Miktar > 0;
-                        <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
-                            <div>
-                                <div class="fw-bold @(stokVar ? "text-dark" : "text-muted")">
-                                    @d.DepoAdi
+                        var stokVar = d.MevcutMiktar > 0;
+                        <li class="list-group-item py-3 @(d.KritikMi ? "bg-danger-subtle bg-opacity-25" : "")">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="fw-bold @(stokVar ? "text-dark" : "text-muted")">@d.DepoAdi</span>
+                                        @if (d.KritikMi)
+                                        {
+                                            <span class="badge text-bg-danger">Kritik</span>
+                                        }
+                                        else if (d.IhtiyacFazlasi > 0)
+                                        {
+                                            <span class="badge text-bg-info">+@d.IhtiyacFazlasi fazla</span>
+                                        }
+                                    </div>
+                                    <div class="small text-muted">
+                                        @if (!string.IsNullOrWhiteSpace(d.DepoKonum))
+                                        {
+                                            <span>@d.DepoKonum · </span>
+                                        }
+                                        Kritik Seviye: <strong>@(d.KritikSeviye > 0 ? $"{d.KritikSeviye} adet" : "Tanımlı değil (0)")</strong>
+                                    </div>
                                 </div>
-                                @if (!string.IsNullOrWhiteSpace(d.DepoKonum))
-                                {
-                                    <div class="small text-muted">@d.DepoKonum</div>
-                                }
+
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge rounded-pill @(d.KritikMi ? "text-bg-danger" : (stokVar ? "text-bg-success" : "text-bg-secondary")) fs-6 px-3 py-2">
+                                        @d.MevcutMiktar adet
+                                    </span>
+                                    @if (yonetici)
+                                    {
+                                        <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Giris" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@d.DepoId"
+                                           class="btn btn-sm btn-outline-success" title="Bu depoya giriş / transfer yap">+</a>
+                                        @if (stokVar)
+                                        {
+                                            <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Cikis" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@d.DepoId"
+                                               class="btn btn-sm btn-outline-danger" title="Bu depodan çıkış yap">-</a>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        @if (stokVar)
+                                        {
+                                            <a asp-page="/Satis/Yap" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@d.DepoId"
+                                               class="btn btn-sm btn-outline-success">Satış Yap</a>
+                                        }
+                                        @if (d.KritikMi)
+                                        {
+                                            <a asp-page="/StokTalepleri/Olustur" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@d.DepoId"
+                                               class="btn btn-sm btn-danger">Bildir</a>
+                                        }
+                                    }
+                                </div>
                             </div>
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="badge rounded-pill @(stokVar ? "text-bg-success" : "text-bg-secondary") fs-6 px-3 py-2">
-                                    @d.Miktar adet
-                                </span>
-                                <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Giris" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@d.DepoId"
-                                   class="btn btn-sm btn-outline-success" title="Bu depoya giriş yap">+</a>
-                                @if (stokVar)
-                                {
-                                    <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Cikis" asp-route-urunId="@Model.Urun.Id" asp-route-depoId="@d.DepoId"
-                                       class="btn btn-sm btn-outline-danger" title="Bu depodan çıkış yap">-</a>
-                                }
-                            </div>
+
+                            @if (yonetici)
+                            {
+                                <form method="post" asp-page-handler="DepoKritikKaydet" class="d-flex align-items-center gap-2 mt-2 pt-2 border-top">
+                                    <input type="hidden" name="depoId" value="@d.DepoId" />
+                                    <label class="small text-muted mb-0">Bu depo kritik seviyesi:</label>
+                                    <input type="number" name="kritikSeviye" value="@d.KritikSeviye" min="0" max="1000000"
+                                           class="form-control form-control-sm" style="width: 90px;" />
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Kaydet</button>
+                                </form>
+                            }
                         </li>
                     }
                 </ul>
@@ -158,9 +218,12 @@
         <div class="card shadow-sm border-0">
             <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
                 <h5 class="mb-0 fw-bold">Son Stok Hareketleri</h5>
-                <a asp-page="/StokHareketleri/Index" asp-route-urunId="@Model.Urun.Id" class="small text-decoration-none">
-                    Tümünü Gör →
-                </a>
+                @if (yonetici)
+                {
+                    <a asp-page="/StokHareketleri/Index" asp-route-urunId="@Model.Urun.Id" class="small text-decoration-none">
+                        Tümünü Gör →
+                    </a>
+                }
             </div>
             @if (Model.SonHareketler.Count == 0)
             {
@@ -192,7 +255,25 @@
                                     <td data-label="Tarih" class="small text-muted text-nowrap">
                                         @h.Tarih.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
                                     </td>
-                                    <td data-label="Depo" class="fw-medium">@(h.Depo?.Ad ?? "-")</td>
+                                    <td data-label="Depo" class="fw-medium">
+                                        @(h.Depo?.Ad ?? "-")
+                                        @if (h.HareketKategorisi == "Transfer")
+                                        {
+                                            <span class="badge text-bg-info ms-1">Transfer</span>
+                                            @if (!string.IsNullOrWhiteSpace(h.Aciklama))
+                                            {
+                                                <div class="small text-muted fw-normal">@h.Aciklama</div>
+                                            }
+                                        }
+                                        else if (h.HareketKategorisi == "DisTicaret")
+                                        {
+                                            <span class="badge text-bg-primary ms-1">Dış Ticaret</span>
+                                        }
+                                        else if (h.HareketKategorisi == "Satis")
+                                        {
+                                            <span class="badge text-bg-warning ms-1">Satış</span>
+                                        }
+                                    </td>
                                     <td data-label="Tür" class="text-center">
                                         <span class="badge @(giris ? "text-bg-success" : "text-bg-danger")">
                                             @(giris ? "+ Giriş" : "- Çıkış")

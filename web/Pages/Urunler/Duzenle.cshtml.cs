@@ -28,6 +28,17 @@ public class DuzenleModel : PageModel
     [BindProperty]
     public bool FotografiKaldir { get; set; }
 
+    [BindProperty]
+    public List<DepoKritikGirdi> DepoKritikleri { get; set; } = new();
+
+    public class DepoKritikGirdi
+    {
+        public int DepoId { get; set; }
+        public string DepoAdi { get; set; } = string.Empty;
+        public int MevcutMiktar { get; set; }
+        public int KritikStokSeviyesi { get; set; }
+    }
+
     public async Task<IActionResult> OnGetAsync(int id)
     {
         var urun = await _db.Urunler.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id);
@@ -39,6 +50,7 @@ public class DuzenleModel : PageModel
         ViewData["MevcutFotografBase64"] = UrunFormYardimcisi.FotografOku(_env, id);
 
         await UrunFormYardimcisi.KategorileriYukleAsync(_db, ViewData, Urun.KategoriId);
+        await DepoKritikleriniYukleAsync(urun);
         return Page();
     }
 
@@ -65,6 +77,7 @@ public class DuzenleModel : PageModel
                 ? null
                 : (!string.IsNullOrWhiteSpace(FotografBase64) ? FotografBase64 : UrunFormYardimcisi.FotografOku(_env, id));
             await UrunFormYardimcisi.KategorileriYukleAsync(_db, ViewData, Urun.KategoriId);
+            await DepoKritikleriniYukleAsync(kayit);
             return Page();
         }
 
@@ -72,6 +85,34 @@ public class DuzenleModel : PageModel
         kayit.Aciklama = Urun.Aciklama;
         kayit.KategoriId = Urun.KategoriId;
         kayit.KritikStokSeviyesi = Urun.KritikStokSeviyesi;
+
+        // Depo bazlı kritik stok seviyelerini kaydet
+        if (DepoKritikleri.Count > 0)
+        {
+            var mevcutlar = await _db.UrunDepoKritikleri
+                .Where(k => k.UrunId == id)
+                .ToListAsync();
+            var mevcutMap = mevcutlar.ToDictionary(k => k.DepoId);
+
+            foreach (var girdi in DepoKritikleri)
+            {
+                var deger = Math.Clamp(girdi.KritikStokSeviyesi, 0, 1_000_000);
+                if (mevcutMap.TryGetValue(girdi.DepoId, out var satir))
+                {
+                    satir.KritikStokSeviyesi = deger;
+                }
+                else
+                {
+                    _db.UrunDepoKritikleri.Add(new UrunDepoKritik
+                    {
+                        UrunId = id,
+                        DepoId = girdi.DepoId,
+                        KritikStokSeviyesi = deger
+                    });
+                }
+            }
+        }
+
         await _db.SaveChangesAsync();
 
         if (FotografiKaldir)
@@ -83,7 +124,7 @@ public class DuzenleModel : PageModel
             await UrunFormYardimcisi.FotografKaydetAsync(_env, id, FotografBase64);
         }
 
-        TempData["Basari"] = $"\"{kayit.Ad}\" ürünü güncellendi.";
+        TempData["Basari"] = $"\"{kayit.Ad}\" ürünü ve depo bazlı kritik stok seviyeleri güncellendi.";
         return RedirectToPage("Detay", new { id = kayit.Id });
     }
 
@@ -105,5 +146,20 @@ public class DuzenleModel : PageModel
         await _db.SaveChangesAsync();
 
         return new JsonResult(new { id = kategori.Id, ad = kategori.Ad });
+    }
+
+    private async Task DepoKritikleriniYukleAsync(Urun urun)
+    {
+        var durumlar = await KritikStokYardimcisi.UrunDepoDurumlariniGetirAsync(_db, urun);
+        DepoKritikleri = durumlar
+            .OrderBy(d => d.DepoAdi)
+            .Select(d => new DepoKritikGirdi
+            {
+                DepoId = d.DepoId,
+                DepoAdi = d.DepoAdi,
+                MevcutMiktar = d.MevcutMiktar,
+                KritikStokSeviyesi = d.KritikSeviye
+            })
+            .ToList();
     }
 }

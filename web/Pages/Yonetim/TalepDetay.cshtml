@@ -1,0 +1,345 @@
+@page "{id:int}"
+@model StokTakip.Pages.Yonetim.TalepDetayModel
+@{
+    ViewData["Title"] = $"Stok Talebi #{Model.Talep.Id} - {Model.Talep.Urun?.Ad}";
+    var beklemede = Model.Talep.Durum == "Beklemede";
+    var transferSecili = Model.Girdi.TeminYontemi == "Transfer";
+    var transferMumkun = Model.TransferKaynakDepolar.Count > 0;
+    var talepEden = !string.IsNullOrWhiteSpace(Model.Talep.TalepSahibi?.AdSoyad)
+        ? Model.Talep.TalepSahibi.AdSoyad
+        : (Model.Talep.TalepSahibi?.Email ?? "-");
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item"><a asp-page="/Yonetim/Index">Ana Sayfa</a></li>
+            <li class="breadcrumb-item"><a asp-page="/Yonetim/Talepler" asp-route-sekme="stok">Talepler</a></li>
+            <li class="breadcrumb-item active">Stok Talebi #@Model.Talep.Id</li>
+        </ol>
+    </nav>
+    <a asp-page="/Yonetim/Talepler" asp-route-sekme="stok" class="btn btn-sm btn-outline-secondary">← Taleplere Dön</a>
+</div>
+
+<!-- Üst Talep Özet Şeridi -->
+<div class="card shadow-sm border-0 mb-4 @(beklemede ? "border-start border-warning border-4" : "")">
+    <div class="card-body p-3 p-md-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-1">
+                    <span class="badge @(beklemede ? "text-bg-warning" : (Model.Talep.Durum == "Onaylandi" ? "text-bg-success" : "text-bg-danger"))">
+                        @(beklemede ? "Onay Bekliyor" : (Model.Talep.Durum == "Onaylandi" ? "Onaylandı" : "Reddedildi"))
+                    </span>
+                    <span class="small text-muted">
+                        Talep #@Model.Talep.Id · @Model.Talep.TalepTarihi.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                    </span>
+                </div>
+                <h1 class="h4 fw-bold mb-1">
+                    @Model.Talep.Urun?.Ad — <span class="text-primary">@Model.Talep.Depo?.Ad</span> Deposuna <span class="text-danger">+@Model.Talep.Miktar adet</span>
+                </h1>
+                <div class="small text-muted">
+                    Talep Eden: <strong>@talepEden</strong>
+                    @if (Model.TalepEdilenDepoDurumu != null)
+                    {
+                        <span>
+                            · Talep Edilen Depoda Mevcut: <strong class="text-danger">@Model.TalepEdilenDepoDurumu.MevcutMiktar adet</strong>
+                            (Kritik Seviye: <strong>@Model.TalepEdilenDepoDurumu.KritikSeviye adet</strong>)
+                        </span>
+                    }
+                </div>
+            </div>
+            <a asp-page="/Urunler/Detay" asp-route-id="@Model.Talep.UrunId" class="btn btn-sm btn-outline-primary">
+                Ürün Detayına Git →
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Orta Alan: Ürün Detayı + Tüm Depolardaki Stok ve İhtiyaç Fazlası -->
+<div class="row g-4 mb-4">
+    <!-- Sol: Ürün Bilgileri (Ürün Detayı gibi) -->
+    <div class="col-lg-5">
+        @if (!string.IsNullOrWhiteSpace(Model.FotografBase64))
+        {
+            <div class="card shadow-sm border-0 mb-3 overflow-hidden">
+                <img src="data:image/jpeg;base64,@Model.FotografBase64"
+                     alt="@Model.Talep.Urun?.Ad"
+                     style="max-height: 220px; width: 100%; object-fit: cover;" />
+            </div>
+        }
+
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-white fw-bold py-3">Ürün Bilgileri</div>
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <span class="badge text-bg-primary font-monospace px-3 py-2">Barkod: @Model.Talep.Urun?.UrunKodu</span>
+                    @if (Model.Talep.Urun?.Kategori != null)
+                    {
+                        <span class="badge text-bg-info px-3 py-2">@Model.Talep.Urun.Kategori.Ad</span>
+                    }
+                </div>
+
+                <dl class="row small mb-0">
+                    <dt class="col-5 text-muted">Ürün Adı</dt>
+                    <dd class="col-7 fw-semibold">@Model.Talep.Urun?.Ad</dd>
+
+                    <dt class="col-5 text-muted">Tüm Depolar Toplamı</dt>
+                    <dd class="col-7 fw-bold text-primary">@Model.Talep.Urun?.MevcutMiktar adet</dd>
+
+                    <dt class="col-5 text-muted">Talep Edilen Depo</dt>
+                    <dd class="col-7 fw-semibold">@Model.Talep.Depo?.Ad</dd>
+
+                    <dt class="col-5 text-muted">Talep Miktarı</dt>
+                    <dd class="col-7 fw-bold text-danger">+@Model.Talep.Miktar adet</dd>
+
+                    <dt class="col-5 text-muted">Açıklama</dt>
+                    <dd class="col-7 mb-0">
+                        @(string.IsNullOrWhiteSpace(Model.Talep.Urun?.Aciklama) ? "Açıklama bulunmuyor." : Model.Talep.Urun.Aciklama)
+                    </dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sağ: Diğer Depolardaki Stok ve İhtiyaç Fazlası -->
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+                <div>
+                    <h5 class="mb-0 fw-bold">Tüm Depolardaki Stok ve İhtiyaç Fazlası</h5>
+                    <small class="text-muted">Diğer depolarda ihtiyaç fazlası varsa dış ticaret yerine transfer yapabilirsiniz</small>
+                </div>
+                <span class="badge text-bg-secondary">@Model.TumDepoDurumlari.Count depo</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 table-responsive-cards">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Depo</th>
+                            <th class="text-end">Mevcut Stok</th>
+                            <th class="text-end">Kritik Seviye</th>
+                            <th class="text-end">İhtiyaç Fazlası</th>
+                            <th class="text-center">Durum</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in Model.TumDepoDurumlari)
+                        {
+                            var talepDeposuMu = d.DepoId == Model.Talep.DepoId;
+                            <tr class="@(talepDeposuMu ? "table-warning" : (d.IhtiyacFazlasi > 0 ? "table-success bg-opacity-10" : ""))">
+                                <td data-label="Depo">
+                                    <div class="fw-bold">
+                                        @d.DepoAdi
+                                        @if (talepDeposuMu)
+                                        {
+                                            <span class="badge text-bg-warning ms-1">Talep Edilen Depo</span>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(d.DepoKonum))
+                                    {
+                                        <small class="text-muted">@d.DepoKonum</small>
+                                    }
+                                </td>
+                                <td data-label="Mevcut Stok" class="text-end fw-bold fs-6">@d.MevcutMiktar</td>
+                                <td data-label="Kritik Seviye" class="text-end text-muted">
+                                    @(d.KritikSeviye > 0 ? d.KritikSeviye.ToString() : "-")
+                                </td>
+                                <td data-label="İhtiyaç Fazlası" class="text-end">
+                                    @if (!talepDeposuMu && d.IhtiyacFazlasi > 0)
+                                    {
+                                        <span class="badge text-bg-success">+@d.IhtiyacFazlasi adet</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">0</span>
+                                    }
+                                </td>
+                                <td data-label="Durum" class="text-center">
+                                    @if (d.KritikMi)
+                                    {
+                                        <span class="badge text-bg-danger">Kritik</span>
+                                    }
+                                    else if (!talepDeposuMu && d.IhtiyacFazlasi > 0)
+                                    {
+                                        <span class="badge text-bg-info">Transfer Uygun</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge text-bg-light border text-secondary">Normal</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Alt Alan: Temin Yöntemi Seçimi -->
+@if (beklemede)
+{
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-dark text-white py-3">
+            <h5 class="mb-0 fw-bold">Stoğa Temin Yöntemini Seçin</h5>
+            <small class="text-white-50">
+                "@Model.Talep.Depo?.Ad" deposuna temin işlemini diğer bir depodan transfer ederek veya dış ticaretten alım yaparak onaylayın.
+            </small>
+        </div>
+        <div class="card-body p-3 p-md-4">
+            <form method="post" asp-page-handler="TeminEt">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
+
+                <input type="hidden" asp-for="Girdi.TeminYontemi" id="teminYontemiHidden" />
+
+                <div class="row g-3 mb-4 giris-kategori-secici">
+                    <div class="col-md-6">
+                        <label for="yontemTransfer" id="kartTransfer"
+                               class="kategori-kart rounded-3 p-3 d-flex align-items-start gap-2 h-100 mb-0 @(transferSecili ? "aktif-transfer" : "")">
+                            <input type="checkbox" class="form-check-input mt-1 flex-shrink-0" id="yontemTransfer"
+                                   checked="@transferSecili" disabled="@(!transferMumkun)" />
+                            <span>
+                                <span class="d-block fw-bold">Depolar Arası Transfer ile Temin Et</span>
+                                <span class="d-block small text-muted">
+                                    @(transferMumkun
+                                        ? "İhtiyaç fazlası bulunan başka bir depodan düşülerek talep edilen depoya aktarılır."
+                                        : "Diğer depolarda transfer edilebilecek stok bulunmuyor.")
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="yontemDisTicaret" id="kartDisTicaret"
+                               class="kategori-kart rounded-3 p-3 d-flex align-items-start gap-2 h-100 mb-0 @(!transferSecili ? "aktif" : "")">
+                            <input type="checkbox" class="form-check-input mt-1 flex-shrink-0" id="yontemDisTicaret"
+                                   checked="@(!transferSecili)" />
+                            <span>
+                                <span class="d-block fw-bold">Dış Ticaretten Alım ile Temin Et</span>
+                                <span class="d-block small text-muted">
+                                    Doğrudan talep edilen "@Model.Talep.Depo?.Ad" deposuna yeni stok girişi yapılır.
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-7 @(transferSecili ? "" : "d-none")" id="kaynakDepoKutusu">
+                        <label asp-for="Girdi.KaynakDepoId" class="form-label fw-semibold">
+                            Ürünün Alınacağı Kaynak Depo <span class="text-danger">*</span>
+                        </label>
+                        <select asp-for="Girdi.KaynakDepoId" asp-items="Model.KaynakDepoListesi" class="form-select" id="kaynakDepoSelect">
+                            <option value="">-- Kaynak depo seçin --</option>
+                        </select>
+                        <span asp-validation-for="Girdi.KaynakDepoId" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-5">
+                        <label asp-for="Girdi.Miktar" class="form-label fw-semibold">
+                            Temin Edilecek Adet <span class="text-danger">*</span>
+                        </label>
+                        <input asp-for="Girdi.Miktar" type="number" min="1" max="100000" class="form-control fw-bold" id="teminMiktarInput" />
+                        <span asp-validation-for="Girdi.Miktar" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <div id="transferBilgiUyari" class="alert py-2 px-3 small mb-3 d-none"></div>
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+                    <button type="submit" id="onaylaBtn" class="btn @(transferSecili ? "btn-primary" : "btn-success") fw-semibold px-4 py-2">
+                        @(transferSecili ? "⇄ Transfer ile Onayla ve Temin Et" : "+ Dış Ticaretten Alım ile Onayla")
+                    </button>
+
+                    <button type="submit" asp-page-handler="Reddet" formnovalidate
+                            class="btn btn-outline-danger py-2"
+                            onclick="return confirm('Bu stok talebini reddetmek istediğinize emin misiniz?');">
+                        Talebi Reddet
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            const kaynakVeriler = @Html.Raw(Model.KaynakDepoJson);
+            const kaynakMap = new Map(kaynakVeriler.map(d => [String(d.depoId), d]));
+
+            const hidden = document.getElementById('teminYontemiHidden');
+            const chkTransfer = document.getElementById('yontemTransfer');
+            const chkDisTicaret = document.getElementById('yontemDisTicaret');
+            const kartTransfer = document.getElementById('kartTransfer');
+            const kartDisTicaret = document.getElementById('kartDisTicaret');
+            const kaynakKutusu = document.getElementById('kaynakDepoKutusu');
+            const kaynakSelect = document.getElementById('kaynakDepoSelect');
+            const miktarInput = document.getElementById('teminMiktarInput');
+            const uyari = document.getElementById('transferBilgiUyari');
+            const onaylaBtn = document.getElementById('onaylaBtn');
+
+            if (!hidden || !chkTransfer || !chkDisTicaret) return;
+
+            function guncelle() {
+                const transfer = chkTransfer.checked && !chkTransfer.disabled;
+                hidden.value = transfer ? 'Transfer' : 'DisTicaret';
+
+                kartTransfer.classList.toggle('aktif-transfer', transfer);
+                kartDisTicaret.classList.toggle('aktif', !transfer);
+                kaynakKutusu.classList.toggle('d-none', !transfer);
+
+                onaylaBtn.className = 'btn fw-semibold px-4 py-2 ' + (transfer ? 'btn-primary' : 'btn-success');
+                onaylaBtn.textContent = transfer
+                    ? '⇄ Transfer ile Onayla ve Temin Et'
+                    : '+ Dış Ticaretten Alım ile Onayla';
+
+                uyari.classList.add('d-none');
+                if (transfer && kaynakSelect) {
+                    const secili = kaynakMap.get(String(kaynakSelect.value));
+                    const miktar = parseInt(miktarInput.value || '0', 10) || 0;
+                    if (secili) {
+                        if (miktar > secili.mevcut) {
+                            uyari.className = 'alert alert-danger py-2 px-3 small mb-3';
+                            uyari.textContent = '"' + secili.depoAdi + '" deposunda yalnızca ' + secili.mevcut + ' adet var. ' + miktar + ' adet transfer edilemez.';
+                        } else if (miktar > secili.fazla) {
+                            uyari.className = 'alert alert-warning py-2 px-3 small mb-3';
+                            uyari.textContent = 'Dikkat: "' + secili.depoAdi + '" deposunun ihtiyaç fazlası ' + secili.fazla + ' adettir. ' + miktar + ' adet aktarılırsa bu depo kritik stok seviyesine (' + secili.kritik + ') düşebilir.';
+                        } else {
+                            uyari.className = 'alert alert-info py-2 px-3 small mb-3';
+                            uyari.textContent = '"' + secili.depoAdi + '" deposundan ' + miktar + ' adet aktarılacak (Kalan: ' + (secili.mevcut - miktar) + ' adet, kritik eşik üzerinde).';
+                        }
+                    }
+                }
+            }
+
+            chkTransfer.addEventListener('change', () => {
+                if (chkTransfer.checked) {
+                    chkDisTicaret.checked = false;
+                } else {
+                    chkTransfer.checked = true;
+                }
+                guncelle();
+            });
+
+            chkDisTicaret.addEventListener('change', () => {
+                if (chkDisTicaret.checked) {
+                    chkTransfer.checked = false;
+                } else {
+                    chkDisTicaret.checked = true;
+                }
+                guncelle();
+            });
+
+            [kaynakSelect, miktarInput].forEach(el => {
+                if (el) {
+                    el.addEventListener('change', guncelle);
+                    el.addEventListener('input', guncelle);
+                }
+            });
+
+            guncelle();
+        })();
+    </script>
+}

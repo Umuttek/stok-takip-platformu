@@ -1,60 +1,83 @@
 using System.ComponentModel.DataAnnotations;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+using StokTakip.Data;
 using StokTakip.Models;
+
 namespace StokTakip.Pages.Hesap;
+
 public class KayitModel : PageModel
 {
-    private readonly UserManager<Kullanici> _userManager;
-    private readonly SignInManager<Kullanici> _signInManager;
-    public KayitModel(UserManager<Kullanici> userManager, SignInManager<Kullanici> signInManager)
+    private readonly AppDbContext _db;
+
+    public KayitModel(AppDbContext db)
     {
-        _userManager = userManager;
-        _signInManager = signInManager;
+        _db = db;
     }
+
     [BindProperty]
-    public KayitGirdi Girdi { get; set; } = new();
-    public class KayitGirdi
+    public KayitTalepGirdi Girdi { get; set; } = new();
+
+    public bool TalepGonderildi { get; set; }
+
+    public class KayitTalepGirdi
     {
         [Required(ErrorMessage = "Ad soyad zorunludur.")]
-        [StringLength(100)]
+        [StringLength(100, MinimumLength = 2, ErrorMessage = "Ad soyad {2}-{1} karakter arasında olmalıdır.")]
         [Display(Name = "Ad Soyad")]
         public string AdSoyad { get; set; } = string.Empty;
-        [Required(ErrorMessage = "E-posta zorunludur.")]
-        [EmailAddress(ErrorMessage = "Geçerli bir e-posta girin.")]
-        [Display(Name = "E-posta")]
-        public string Email { get; set; } = string.Empty;
-        [Required(ErrorMessage = "Şifre zorunludur.")]
-        [StringLength(100, MinimumLength = 6, ErrorMessage = "Şifre en az 6 karakter olmalıdır.")]
-        [DataType(DataType.Password)]
-        [Display(Name = "Şifre")]
-        public string Sifre { get; set; } = string.Empty;
-        [DataType(DataType.Password)]
-        [Compare("Sifre", ErrorMessage = "Şifreler eşleşmiyor.")]
-        [Display(Name = "Şifre Tekrar")]
-        public string SifreTekrar { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "İletişim numarası zorunludur.")]
+        [StringLength(30, MinimumLength = 7, ErrorMessage = "Geçerli bir iletişim numarası girin.")]
+        [RegularExpression(@"^[0-9+\-\s()]{7,30}$", ErrorMessage = "Geçerli bir iletişim numarası girin.")]
+        [Display(Name = "İletişim Numarası")]
+        public string IletisimNumarasi { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "E-posta adresi zorunludur.")]
+        [EmailAddress(ErrorMessage = "Geçerli bir e-posta adresi girin.")]
+        [StringLength(150)]
+        [Display(Name = "E-posta Adresi")]
+        public string Eposta { get; set; } = string.Empty;
     }
-    public void OnGet() {}
+
+    public void OnGet()
+    {
+        TalepGonderildi = TempData["TalepGonderildi"] as bool? ?? false;
+    }
+
     public async Task<IActionResult> OnPostAsync()
     {
         if (!ModelState.IsValid)
             return Page();
-        var kullanici = new Kullanici
+
+        var eposta = Girdi.Eposta.Trim();
+        var adSoyad = Girdi.AdSoyad.Trim();
+        var telefon = Girdi.IletisimNumarasi.Trim();
+
+        var bekleyenVarMi = await _db.KayitTalepleri
+            .AsNoTracking()
+            .AnyAsync(t => t.Durum == "Beklemede" && t.Eposta.ToLower() == eposta.ToLower());
+
+        if (bekleyenVarMi)
         {
-            UserName = Girdi.Email,
-            Email = Girdi.Email,
-            AdSoyad = Girdi.AdSoyad
-        };
-        var sonuc = await _userManager.CreateAsync(kullanici, Girdi.Sifre);
-        if (sonuc.Succeeded)
-        {
-            await _userManager.AddToRoleAsync(kullanici, "Calisan");
-            await _signInManager.SignInAsync(kullanici, isPersistent: false);
-            return RedirectToPage("/Index");
+            ModelState.AddModelError("Girdi.Eposta", "Bu e-posta adresiyle bekleyen bir kayıt talebi zaten bulunuyor.");
+            return Page();
         }
-        foreach (var hata in sonuc.Errors)
-            ModelState.AddModelError(string.Empty, hata.Description);
-        return Page();
+
+        var talep = new KayitTalebi
+        {
+            AdSoyad = adSoyad,
+            IletisimNumarasi = telefon,
+            Eposta = eposta,
+            Durum = "Beklemede",
+            TalepTarihi = DateTime.UtcNow
+        };
+
+        _db.KayitTalepleri.Add(talep);
+        await _db.SaveChangesAsync();
+
+        TempData["TalepGonderildi"] = true;
+        return RedirectToPage();
     }
 }

@@ -10,4 +10,6 @@ public class AppDbContext : IdentityDbContext<Kullanici>
     public DbSet<Depo> Depolar => Set<Depo>();
     public DbSet<StokHareketi> StokHareketleri => Set<StokHareketi>();
     public DbSet<StokIstegi> StokIstekleri => Set<StokIstegi>();
+    public DbSet<KayitTalebi> KayitTalepleri => Set<KayitTalebi>();
+    public DbSet<UrunDepoKritik> UrunDepoKritikleri => Set<UrunDepoKritik>();
 }

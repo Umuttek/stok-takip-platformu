@@ -22,6 +22,30 @@ html {
   text-align: start;
 }
 
+/* Tam Ekran Giriş & Kayıt Talebi Arka Planı */
+.tam-ekran-giris-bg {
+  background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 50%, #e0e7ff 100%);
+}
+
+/* Çalışan Ana Sayfası Büyük İşlem Kartları */
+.calisan-buyuk-kart {
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  border: 2px solid transparent !important;
+}
+
+.calisan-buyuk-kart:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 0.75rem 1.5rem rgba(15, 23, 42, 0.1) !important;
+}
+
+.calisan-kart-sorgula:hover {
+  border-color: var(--bs-primary) !important;
+}
+
+.calisan-kart-satis:hover {
+  border-color: var(--bs-success) !important;
+}
+
 /* Stok Giriş/Çıkış Tür Seçim Kartları */
 .hareket-tur-secici .tur-kart {
   cursor: pointer;
@@ -46,6 +70,31 @@ html {
   background-color: var(--bs-danger-bg-subtle);
   color: var(--bs-danger-text-emphasis);
   box-shadow: 0 0.25rem 0.5rem rgba(220, 53, 69, 0.15);
+}
+
+/* Stok Giriş Kategorisi Checkbox Kartları */
+.giris-kategori-secici .kategori-kart {
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+  border: 2px solid var(--bs-border-color);
+  user-select: none;
+  background-color: #fff;
+}
+
+.giris-kategori-secici .kategori-kart:hover {
+  border-color: var(--bs-secondary-color);
+}
+
+.giris-kategori-secici .kategori-kart.aktif {
+  border-color: var(--bs-success);
+  background-color: var(--bs-success-bg-subtle);
+  box-shadow: 0 0.2rem 0.45rem rgba(25, 135, 84, 0.12);
+}
+
+.giris-kategori-secici .kategori-kart.aktif-transfer {
+  border-color: var(--bs-primary);
+  background-color: var(--bs-primary-bg-subtle);
+  box-shadow: 0 0.2rem 0.45rem rgba(13, 110, 253, 0.12);
 }
 
 /* Yönetici Paneli Yan Menü */

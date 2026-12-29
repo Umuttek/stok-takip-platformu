@@ -18,6 +18,48 @@
                 <form method="post" id="urunForm">
                     <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
                     <partial name="_UrunForm" for="Urun" />
+
+                    @if (Model.DepoKritikleri.Count > 0)
+                    {
+                        <div class="mt-4 pt-3 border-top">
+                            <h5 class="h6 fw-bold mb-1">Depo Bazlı Kritik Stok Seviyeleri</h5>
+                            <p class="small text-muted mb-3">
+                                Her depo için ayrı kritik stok eşiği belirleyebilirsiniz. Takip edilmesini istemediğiniz depoları <strong>0</strong> bırakın.
+                            </p>
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Depo</th>
+                                            <th class="text-center">Mevcut Stok</th>
+                                            <th class="text-end" style="width: 150px;">Kritik Seviye</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @for (var i = 0; i < Model.DepoKritikleri.Count; i++)
+                                        {
+                                            <tr>
+                                                <td class="fw-semibold">
+                                                    @Model.DepoKritikleri[i].DepoAdi
+                                                    <input type="hidden" asp-for="DepoKritikleri[i].DepoId" />
+                                                    <input type="hidden" asp-for="DepoKritikleri[i].DepoAdi" />
+                                                    <input type="hidden" asp-for="DepoKritikleri[i].MevcutMiktar" />
+                                                </td>
+                                                <td class="text-center">
+                                                    <span class="badge text-bg-secondary">@Model.DepoKritikleri[i].MevcutMiktar adet</span>
+                                                </td>
+                                                <td>
+                                                    <input asp-for="DepoKritikleri[i].KritikStokSeviyesi" type="number" min="0" max="1000000"
+                                                           class="form-control form-control-sm text-end" />
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+
                     <div class="d-flex flex-column flex-sm-row gap-2 mt-4 pt-3 border-top">
                         <button type="submit" class="btn btn-primary fw-semibold flex-grow-1 py-2">Değişiklikleri Kaydet</button>
                         <a asp-page="Detay" asp-route-id="@Model.Urun.Id" class="btn btn-outline-secondary py-2">İptal</a>

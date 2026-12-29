@@ -2,7 +2,10 @@
 @model StokTakip.Pages.StokHareketleri.EkleModel
 @{
     var cikisMi = Model.Girdi.HareketTuru == "Cikis";
-    ViewData["Title"] = cikisMi ? "Stok Çıkışı / Satış" : "Stok Girişi Yap";
+    var transferMi = !cikisMi && Model.Girdi.GirisKategorisi == "Transfer";
+    ViewData["Title"] = cikisMi
+        ? "Stok Çıkışı / Satış"
+        : (transferMi ? "Depolar Arası Transfer" : "Stok Girişi Yap");
     var yonetici = User.IsInRole("Yonetici");
     var islemYapilabilir = Model.UrunVar && Model.DepoVar;
 }
@@ -35,18 +38,22 @@
 <div class="row g-4">
     <div class="col-lg-7">
         <div class="card shadow-sm border-0">
-            <div id="formKartBaslik" class="card-header py-3 @(cikisMi ? "bg-danger text-white" : "bg-success text-white")">
+            <div id="formKartBaslik" class="card-header py-3 @(cikisMi ? "bg-danger text-white" : (transferMi ? "bg-primary text-white" : "bg-success text-white"))">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
                         <h3 class="h5 mb-0 fw-bold" id="sayfaBaslikMetni">
-                            @(cikisMi ? "Stok Çıkışı / Satış (-)" : "Stok Girişi (+)")
+                            @(cikisMi ? "Stok Çıkışı / Satış (-)" : (transferMi ? "Depolar Arası Transfer (⇄)" : "Stok Girişi (+)"))
                         </h3>
                         <small class="opacity-75" id="sayfaAltMetni">
-                            @(cikisMi ? "Satış, sevkiyat veya kullanım nedeniyle seçilen depodan düşülecek miktarı girin." : "Tedarik, iade veya sayım fazlası olarak seçilen depoya giren miktarı girin.")
+                            @(cikisMi
+                                ? "Satış, sevkiyat veya kullanım nedeniyle seçilen depodan düşülecek miktarı girin."
+                                : (transferMi
+                                    ? "Alınacak depodan stok düşülerek verilecek depoya aktarılır."
+                                    : "Dış ticaretten alım kapsamında seçilen depoya eklenecek miktarı girin."))
                         </small>
                     </div>
-                    <span class="badge bg-white @(cikisMi ? "text-danger" : "text-success") fs-6 px-3 py-2" id="turRozet">
-                        @(cikisMi ? "- ÇIKIŞ" : "+ GİRİŞ")
+                    <span class="badge bg-white @(cikisMi ? "text-danger" : (transferMi ? "text-primary" : "text-success")) fs-6 px-3 py-2" id="turRozet">
+                        @(cikisMi ? "- ÇIKIŞ" : (transferMi ? "⇄ TRANSFER" : "+ GİRİŞ"))
                     </span>
                 </div>
             </div>
@@ -55,7 +62,7 @@
                 <form method="post" id="stokHareketForm">
                     <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
 
-                    <!-- Hareket Türü Seçimi (Mobil SegmentedButton ile Birebir) -->
+                    <!-- Hareket Türü Seçimi -->
                     <div class="mb-4">
                         <label class="form-label fw-semibold">İşlem Türü <span class="text-danger">*</span></label>
                         <div class="row g-2 hareket-tur-secici">
@@ -63,7 +70,7 @@
                                 <input type="radio" class="visually-hidden" asp-for="Girdi.HareketTuru" value="Giris" id="turGiris" />
                                 <label for="turGiris" class="tur-kart tur-kart-giris rounded-3 p-3 d-block text-center h-100">
                                     <div class="fs-5 fw-bold text-success">Stok Girişi (+)</div>
-                                    <div class="small text-muted">Depoya ürün ekle</div>
+                                    <div class="small text-muted">Alım veya depo transferi</div>
                                 </label>
                             </div>
                             <div class="col-6">
@@ -77,19 +84,44 @@
                         <span asp-validation-for="Girdi.HareketTuru" class="text-danger small"></span>
                     </div>
 
-                    <!-- İşlem Yapılacak Depo Seçimi (Mobil sıralaması ile uyumlu) -->
-                    <div class="mb-3">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label asp-for="Girdi.DepoId" class="form-label fw-semibold mb-0">İşlem Yapılacak Depo <span class="text-danger">*</span></label>
-                            @if (yonetici)
-                            {
-                                <a asp-page="/Depolar/Ekle" class="small text-decoration-none">+ Yeni Depo</a>
-                            }
+                    <!-- Stok Giriş Kategorisi (Sadece Stok Girişi seçiliyken görünür, Checkbox ile seçim) -->
+                    <div id="girisKategoriAlani" class="mb-4 @(cikisMi ? "d-none" : "")">
+                        <label class="form-label fw-semibold">Stok Giriş Kategorisi <span class="text-danger">*</span></label>
+                        <input type="hidden" asp-for="Girdi.GirisKategorisi" id="girisKategorisiHidden" />
+                        <div class="row g-2 giris-kategori-secici">
+                            <div class="col-sm-6">
+                                <label for="katDisTicaret" id="kartDisTicaret" class="kategori-kart rounded-3 p-3 d-flex align-items-start gap-2 h-100 mb-0">
+                                    <input type="checkbox" class="form-check-input mt-1 flex-shrink-0" id="katDisTicaret"
+                                           checked="@(!transferMi)" />
+                                    <span>
+                                        <span class="d-block fw-bold">Dış Ticaretten Alım</span>
+                                        <span class="d-block small text-muted">Sadece eklenecek depo seçilir ve stok eklenir.</span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="col-sm-6">
+                                <label for="katTransfer" id="kartTransfer" class="kategori-kart rounded-3 p-3 d-flex align-items-start gap-2 h-100 mb-0">
+                                    <input type="checkbox" class="form-check-input mt-1 flex-shrink-0" id="katTransfer"
+                                           checked="@transferMi" />
+                                    <span>
+                                        <span class="d-block fw-bold">Depolar Arası Transfer</span>
+                                        <span class="d-block small text-muted">Alınan depodan düşer, verilen depoya eklenir.</span>
+                                    </span>
+                                </label>
+                            </div>
                         </div>
-                        <select asp-for="Girdi.DepoId" asp-items="Model.DepoListesi" class="form-select" id="depoSecimi">
-                            <option value="">-- İşlem yapılacak depoyu seçin --</option>
-                        </select>
-                        <span asp-validation-for="Girdi.DepoId" class="text-danger small"></span>
+                        <span asp-validation-for="Girdi.GirisKategorisi" class="text-danger small"></span>
+
+                        @if (Model.DepoSayisi < 2)
+                        {
+                            <div id="tekDepoUyari" class="alert alert-warning py-2 px-3 small mt-2 mb-0 @(transferMi ? "" : "d-none")">
+                                Depolar arası transfer yapabilmek için sistemde en az 2 farklı depo bulunmalıdır.
+                                @if (yonetici)
+                                {
+                                    <a asp-page="/Depolar/Ekle" class="alert-link ms-1">+ Yeni Depo Ekle</a>
+                                }
+                            </div>
+                        }
                     </div>
 
                     <!-- Ürün Seçimi -->
@@ -107,7 +139,38 @@
                         <span asp-validation-for="Girdi.UrunId" class="text-danger small"></span>
                     </div>
 
-                    <!-- Seçili Depodaki Mevcut Stok Bilgi Kutusu (Mobil ile birebir aynı) -->
+                    <!-- Alınacak Depo Seçimi (Sadece Depolar Arası Transfer seçiliyken görünür) -->
+                    <div id="kaynakDepoAlani" class="mb-3 @(transferMi ? "" : "d-none")">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label asp-for="Girdi.KaynakDepoId" class="form-label fw-semibold mb-0">
+                                Ürünün Alınacağı Depo <span class="text-danger">*</span>
+                            </label>
+                            <span class="small text-danger fw-semibold" id="kaynakDepoStokEtiket"></span>
+                        </div>
+                        <select asp-for="Girdi.KaynakDepoId" asp-items="Model.KaynakDepoListesi" class="form-select" id="kaynakDepoSecimi">
+                            <option value="">-- Ürünün alınacağı depoyu seçin --</option>
+                        </select>
+                        <span asp-validation-for="Girdi.KaynakDepoId" class="text-danger small"></span>
+                    </div>
+
+                    <!-- Eklenecek / Verilecek / Çıkış Yapılacak Depo Seçimi -->
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label asp-for="Girdi.DepoId" class="form-label fw-semibold mb-0" id="depoEtiket">
+                                @(cikisMi ? "İşlem Yapılacak Depo" : (transferMi ? "Ürünün Verileceği Depo" : "Eklenecek Depo")) <span class="text-danger">*</span>
+                            </label>
+                            @if (yonetici)
+                            {
+                                <a asp-page="/Depolar/Ekle" class="small text-decoration-none">+ Yeni Depo</a>
+                            }
+                        </div>
+                        <select asp-for="Girdi.DepoId" asp-items="Model.DepoListesi" class="form-select" id="depoSecimi">
+                            <option value="">-- Depo seçin --</option>
+                        </select>
+                        <span asp-validation-for="Girdi.DepoId" class="text-danger small"></span>
+                    </div>
+
+                    <!-- Seçili Depodaki Mevcut Stok Bilgi Kutusu -->
                     <div id="seciliDepoBilgiBand" class="p-2 px-3 rounded-3 mb-3 d-none">
                         <span class="fw-bold small" id="seciliDepoBilgiMetni">Seçili depodaki mevcut stok: 0 adet</span>
                     </div>
@@ -115,7 +178,7 @@
                     <!-- Miktar ve Hızlı Seçim Butonları -->
                     <div class="mb-4">
                         <label asp-for="Girdi.Miktar" class="form-label fw-semibold" id="miktarEtiket">
-                            @(cikisMi ? "Depodan Çıkarılacak Miktar *" : "Depoya Eklenecek Miktar *")
+                            @(cikisMi ? "Depodan Çıkarılacak Miktar *" : (transferMi ? "Transfer Edilecek Miktar *" : "Depoya Eklenecek Miktar *"))
                         </label>
                         <div class="input-group">
                             <button type="button" class="btn btn-outline-secondary" id="miktarAzalt" aria-label="1 Azalt">-</button>
@@ -137,9 +200,9 @@
 
                     <!-- Aksiyon Butonları -->
                     <div class="d-flex flex-column flex-sm-row gap-2 pt-2 border-top">
-                        <button type="submit" id="kaydetBtn" class="btn @(cikisMi ? "btn-danger" : "btn-success") fw-semibold flex-grow-1 py-2"
+                        <button type="submit" id="kaydetBtn" class="btn @(cikisMi ? "btn-danger" : (transferMi ? "btn-primary" : "btn-success")) fw-semibold flex-grow-1 py-2"
                                 disabled="@(!islemYapilabilir)">
-                            @(cikisMi ? "Depodan Stok Çıkışı Yap" : "Depoya Stok Girişi Yap")
+                            @(cikisMi ? "Depodan Stok Çıkışı Yap" : (transferMi ? "Depolar Arası Transferi Kaydet" : "Depoya Stok Girişi Yap"))
                         </button>
                         <button type="submit" name="devam" value="yeni" class="btn btn-outline-primary py-2"
                                 disabled="@(!islemYapilabilir)">
@@ -176,19 +239,19 @@
                     <div class="row g-2 mb-3 text-center">
                         <div class="col-4">
                             <div class="p-2 rounded bg-body-tertiary border">
-                                <div class="text-muted small">Seçili Depo</div>
+                                <div class="text-muted small" id="ozetKutu1Baslik">Seçili Depo</div>
                                 <div class="fs-5 fw-bold text-primary" id="ozetDepoStok">0</div>
                             </div>
                         </div>
                         <div class="col-4">
                             <div class="p-2 rounded bg-body-tertiary border">
-                                <div class="text-muted small">Toplam Stok</div>
+                                <div class="text-muted small" id="ozetKutu2Baslik">Toplam Stok</div>
                                 <div class="fs-5 fw-bold" id="ozetMevcutStok">0</div>
                             </div>
                         </div>
                         <div class="col-4">
                             <div class="p-2 rounded bg-body-tertiary border" id="ozetSonrakiKutu">
-                                <div class="text-muted small">İşlem Sonrası</div>
+                                <div class="text-muted small" id="ozetKutu3Baslik">İşlem Sonrası</div>
                                 <div class="fs-5 fw-bold" id="ozetSonrakiStok">0</div>
                             </div>
                         </div>
@@ -220,12 +283,24 @@
                     @foreach (var h in Model.SonHareketler)
                     {
                         var giris = h.HareketTuru == "Giris";
+                        var transfer = h.HareketKategorisi == "Transfer";
+                        var disTicaret = h.HareketKategorisi == "DisTicaret";
                         var personel = !string.IsNullOrWhiteSpace(h.Kullanici?.AdSoyad) ? $" · {h.Kullanici.AdSoyad}" : "";
                         <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
                             <div class="text-truncate">
-                                <div class="fw-semibold text-truncate">@h.Urun?.Ad</div>
-                                <div class="text-muted">
-                                    @h.Depo?.Ad · @h.Tarih.ToLocalTime().ToString("dd.MM.yyyy HH:mm")@personel
+                                <div class="fw-semibold text-truncate">
+                                    @h.Urun?.Ad
+                                    @if (transfer)
+                                    {
+                                        <span class="badge text-bg-info ms-1">Transfer</span>
+                                    }
+                                    else if (disTicaret)
+                                    {
+                                        <span class="badge text-bg-primary ms-1">Dış Ticaret</span>
+                                    }
+                                </div>
+                                <div class="text-muted text-truncate">
+                                    @h.Depo?.Ad@(transfer && !string.IsNullOrWhiteSpace(h.Aciklama) ? $" ({h.Aciklama})" : "") · @h.Tarih.ToLocalTime().ToString("dd.MM.yyyy HH:mm")@personel
                                 </div>
                             </div>
                             <span class="badge @(giris ? "text-bg-success" : "text-bg-danger") fs-6">
@@ -248,8 +323,21 @@
 
             const turGiris = document.getElementById('turGiris');
             const turCikis = document.getElementById('turCikis');
+            const girisKategoriAlani = document.getElementById('girisKategoriAlani');
+            const girisKategorisiHidden = document.getElementById('girisKategorisiHidden');
+            const katDisTicaret = document.getElementById('katDisTicaret');
+            const katTransfer = document.getElementById('katTransfer');
+            const kartDisTicaret = document.getElementById('kartDisTicaret');
+            const kartTransfer = document.getElementById('kartTransfer');
+            const tekDepoUyari = document.getElementById('tekDepoUyari');
+
             const urunSecimi = document.getElementById('urunSecimi');
+            const kaynakDepoAlani = document.getElementById('kaynakDepoAlani');
+            const kaynakDepoSecimi = document.getElementById('kaynakDepoSecimi');
+            const kaynakDepoStokEtiket = document.getElementById('kaynakDepoStokEtiket');
             const depoSecimi = document.getElementById('depoSecimi');
+            const depoEtiket = document.getElementById('depoEtiket');
+
             const miktarGirdi = document.getElementById('miktarGirdi');
             const miktarEtiket = document.getElementById('miktarEtiket');
             const miktarAzalt = document.getElementById('miktarAzalt');
@@ -271,70 +359,198 @@
             const ozetUrunAdi = document.getElementById('ozetUrunAdi');
             const ozetKategori = document.getElementById('ozetKategori');
             const ozetKritikRozet = document.getElementById('ozetKritikRozet');
+            const ozetKutu1Baslik = document.getElementById('ozetKutu1Baslik');
+            const ozetKutu2Baslik = document.getElementById('ozetKutu2Baslik');
+            const ozetKutu3Baslik = document.getElementById('ozetKutu3Baslik');
             const ozetMevcutStok = document.getElementById('ozetMevcutStok');
             const ozetKritikSeviye = document.getElementById('ozetKritikSeviye');
             const ozetSonrakiStok = document.getElementById('ozetSonrakiStok');
             const ozetDepoStok = document.getElementById('ozetDepoStok');
             const canliUyariKutusu = document.getElementById('canliUyariKutusu');
 
+            function depoMiktariGetir(urun, depoId) {
+                if (!urun || !depoId || !urun.depoStoklari) return 0;
+                return Object.prototype.hasOwnProperty.call(urun.depoStoklari, depoId)
+                    ? urun.depoStoklari[depoId]
+                    : 0;
+            }
+
+            // İki checkbox arasında tek seçim zorunluluğu (biri seçilince diğeri kapanır)
+            if (katDisTicaret && katTransfer) {
+                katDisTicaret.addEventListener('change', () => {
+                    if (katDisTicaret.checked) {
+                        katTransfer.checked = false;
+                        girisKategorisiHidden.value = 'DisTicaret';
+                    } else {
+                        katDisTicaret.checked = true;
+                    }
+                    gorunumuGuncelle();
+                });
+
+                katTransfer.addEventListener('change', () => {
+                    if (katTransfer.checked) {
+                        katDisTicaret.checked = false;
+                        girisKategorisiHidden.value = 'Transfer';
+                        if (kaynakDepoSecimi && depoSecimi && kaynakDepoSecimi.value === depoSecimi.value) {
+                            const farkli = Array.from(kaynakDepoSecimi.options).find(o => o.value && o.value !== depoSecimi.value);
+                            if (farkli) kaynakDepoSecimi.value = farkli.value;
+                        }
+                    } else {
+                        katTransfer.checked = true;
+                    }
+                    gorunumuGuncelle();
+                });
+            }
+
             function gorunumuGuncelle() {
                 const cikis = turCikis && turCikis.checked;
+                const transfer = !cikis && katTransfer && katTransfer.checked;
                 const miktar = Math.max(0, parseInt(miktarGirdi.value || '0', 10) || 0);
 
-                // Kart başlığı ve buton teması
-                formKartBaslik.className = 'card-header py-3 ' + (cikis ? 'bg-danger text-white' : 'bg-success text-white');
-                sayfaBaslikMetni.textContent = cikis
-                    ? 'Stok Çıkışı / Satış (-)'
-                    : 'Stok Girişi (+)';
-                sayfaAltMetni.textContent = cikis
-                    ? 'Satış, sevkiyat veya kullanım nedeniyle seçilen depodan düşülecek miktarı girin.'
-                    : 'Tedarik, iade veya sayım fazlası olarak seçilen depoya giren miktarı girin.';
-                turRozet.className = 'badge bg-white fs-6 px-3 py-2 ' + (cikis ? 'text-danger' : 'text-success');
-                turRozet.textContent = cikis ? '- ÇIKIŞ' : '+ GİRİŞ';
-                kaydetBtn.className = 'btn fw-semibold flex-grow-1 py-2 ' + (cikis ? 'btn-danger' : 'btn-success');
-                kaydetBtn.textContent = cikis ? 'Depodan Stok Çıkışı Yap' : 'Depoya Stok Girişi Yap';
-                if (miktarEtiket) {
-                    miktarEtiket.textContent = cikis ? 'Depodan Çıkarılacak Miktar *' : 'Depoya Eklenecek Miktar *';
+                if (girisKategoriAlani) {
+                    girisKategoriAlani.classList.toggle('d-none', cikis);
                 }
-                if (breadcrumbBaslik) {
-                    breadcrumbBaslik.textContent = cikis ? 'Stok Çıkışı / Satış' : 'Stok Girişi Yap';
+                if (kaynakDepoAlani) {
+                    kaynakDepoAlani.classList.toggle('d-none', !transfer);
+                }
+                if (tekDepoUyari) {
+                    tekDepoUyari.classList.toggle('d-none', !transfer);
+                }
+                if (kartDisTicaret && kartTransfer) {
+                    kartDisTicaret.classList.toggle('aktif', !transfer);
+                    kartTransfer.classList.toggle('aktif-transfer', transfer);
+                }
+
+                // Kart başlığı, etiketler ve buton teması
+                if (cikis) {
+                    formKartBaslik.className = 'card-header py-3 bg-danger text-white';
+                    sayfaBaslikMetni.textContent = 'Stok Çıkışı / Satış (-)';
+                    sayfaAltMetni.textContent = 'Satış, sevkiyat veya kullanım nedeniyle seçilen depodan düşülecek miktarı girin.';
+                    turRozet.className = 'badge bg-white fs-6 px-3 py-2 text-danger';
+                    turRozet.textContent = '- ÇIKIŞ';
+                    kaydetBtn.className = 'btn fw-semibold flex-grow-1 py-2 btn-danger';
+                    kaydetBtn.textContent = 'Depodan Stok Çıkışı Yap';
+                    depoEtiket.innerHTML = 'İşlem Yapılacak Depo <span class="text-danger">*</span>';
+                    miktarEtiket.textContent = 'Depodan Çıkarılacak Miktar *';
+                    breadcrumbBaslik.textContent = 'Stok Çıkışı / Satış';
+                } else if (transfer) {
+                    formKartBaslik.className = 'card-header py-3 bg-primary text-white';
+                    sayfaBaslikMetni.textContent = 'Depolar Arası Transfer (⇄)';
+                    sayfaAltMetni.textContent = 'Alınacak depodan stok düşülerek verilecek depoya aktarılır.';
+                    turRozet.className = 'badge bg-white fs-6 px-3 py-2 text-primary';
+                    turRozet.textContent = '⇄ TRANSFER';
+                    kaydetBtn.className = 'btn fw-semibold flex-grow-1 py-2 btn-primary';
+                    kaydetBtn.textContent = 'Depolar Arası Transferi Kaydet';
+                    depoEtiket.innerHTML = 'Ürünün Verileceği Depo <span class="text-danger">*</span>';
+                    miktarEtiket.textContent = 'Transfer Edilecek Miktar *';
+                    breadcrumbBaslik.textContent = 'Depolar Arası Transfer';
+                } else {
+                    formKartBaslik.className = 'card-header py-3 bg-success text-white';
+                    sayfaBaslikMetni.textContent = 'Stok Girişi (+) · Dış Ticaretten Alım';
+                    sayfaAltMetni.textContent = 'Dış ticaretten alım kapsamında seçilen depoya eklenecek miktarı girin.';
+                    turRozet.className = 'badge bg-white fs-6 px-3 py-2 text-success';
+                    turRozet.textContent = '+ GİRİŞ';
+                    kaydetBtn.className = 'btn fw-semibold flex-grow-1 py-2 btn-success';
+                    kaydetBtn.textContent = 'Depoya Stok Girişi Yap';
+                    depoEtiket.innerHTML = 'Eklenecek Depo <span class="text-danger">*</span>';
+                    miktarEtiket.textContent = 'Depoya Eklenecek Miktar *';
+                    breadcrumbBaslik.textContent = 'Stok Girişi Yap';
                 }
 
                 const seciliUrun = urunMap.get(String(urunSecimi.value));
                 const seciliDepoId = String(depoSecimi.value || '');
+                const seciliKaynakDepoId = String(kaynakDepoSecimi ? kaynakDepoSecimi.value : '');
 
                 if (!seciliUrun) {
                     urunSecilmediBilgi.classList.remove('d-none');
                     urunStokDetay.classList.add('d-none');
                     seciliDepoBilgiBand.classList.add('d-none');
+                    if (kaynakDepoStokEtiket) kaynakDepoStokEtiket.textContent = '';
                     return;
                 }
 
                 urunSecilmediBilgi.classList.add('d-none');
                 urunStokDetay.classList.remove('d-none');
 
-                let depoMiktar = 0;
-                if (seciliDepoId && seciliUrun.depoStoklari && Object.prototype.hasOwnProperty.call(seciliUrun.depoStoklari, seciliDepoId)) {
-                    depoMiktar = seciliUrun.depoStoklari[seciliDepoId];
-                }
+                const hedefMiktar = depoMiktariGetir(seciliUrun, seciliDepoId);
+                const kaynakMiktar = depoMiktariGetir(seciliUrun, seciliKaynakDepoId);
 
-                if (seciliDepoId) {
-                    seciliDepoBilgiBand.className = 'p-2 px-3 rounded-3 mb-3 border ' + (cikis ? 'bg-danger-subtle border-danger-subtle text-danger-emphasis' : 'bg-success-subtle border-success-subtle text-success-emphasis');
-                    seciliDepoBilgiMetni.textContent = 'Seçili depodaki mevcut stok: ' + depoMiktar + ' adet';
-                } else {
-                    seciliDepoBilgiBand.classList.add('d-none');
+                if (kaynakDepoStokEtiket) {
+                    kaynakDepoStokEtiket.textContent = (transfer && seciliKaynakDepoId)
+                        ? 'Mevcut: ' + kaynakMiktar + ' adet'
+                        : '';
                 }
 
                 ozetUrunKodu.textContent = 'Barkod: ' + seciliUrun.kod;
                 ozetUrunAdi.textContent = seciliUrun.ad;
                 ozetKategori.textContent = 'Kategori: ' + seciliUrun.kategori;
-                ozetDepoStok.textContent = depoMiktar;
-                ozetMevcutStok.textContent = seciliUrun.mevcutMiktar;
                 ozetKritikSeviye.textContent = seciliUrun.kritikSeviye;
 
                 const mevcutKritik = seciliUrun.mevcutMiktar <= seciliUrun.kritikSeviye;
                 ozetKritikRozet.className = 'badge ' + (mevcutKritik ? 'text-bg-danger' : 'text-bg-success');
                 ozetKritikRozet.textContent = mevcutKritik ? 'Kritik Stok' : 'Stok Yeterli';
+
+                canliUyariKutusu.classList.add('d-none');
+
+                if (transfer) {
+                    const ayniDepo = seciliKaynakDepoId && seciliDepoId && seciliKaynakDepoId === seciliDepoId;
+                    const yetersizKaynak = seciliKaynakDepoId && miktar > kaynakMiktar;
+
+                    if (seciliKaynakDepoId && seciliDepoId) {
+                        seciliDepoBilgiBand.className = 'p-2 px-3 rounded-3 mb-3 border ' + ((ayniDepo || yetersizKaynak)
+                            ? 'bg-danger-subtle border-danger-subtle text-danger-emphasis'
+                            : 'bg-primary-subtle border-primary-subtle text-primary-emphasis');
+                        seciliDepoBilgiMetni.textContent = ayniDepo
+                            ? 'Alınacak depo ile verilecek depo aynı olamaz!'
+                            : 'Alınacak depoda: ' + kaynakMiktar + ' adet  ⇄  Verilecek depoda: ' + hedefMiktar + ' adet';
+                    } else {
+                        seciliDepoBilgiBand.classList.add('d-none');
+                    }
+
+                    ozetKutu1Baslik.textContent = 'Alınacak Depo';
+                    ozetKutu2Baslik.textContent = 'Verilecek Depo';
+                    ozetKutu3Baslik.textContent = 'Toplam Stok';
+
+                    const kaynakSonraki = kaynakMiktar - miktar;
+                    const hedefSonraki = hedefMiktar + miktar;
+
+                    ozetDepoStok.textContent = kaynakMiktar + ' → ' + kaynakSonraki;
+                    ozetDepoStok.className = 'fs-6 fw-bold ' + (kaynakSonraki < 0 ? 'text-danger' : 'text-danger');
+
+                    ozetMevcutStok.textContent = hedefMiktar + ' → ' + hedefSonraki;
+                    ozetMevcutStok.className = 'fs-6 fw-bold text-success';
+
+                    ozetSonrakiStok.textContent = seciliUrun.mevcutMiktar;
+                    ozetSonrakiStok.className = 'fs-5 fw-bold text-primary';
+
+                    if (ayniDepo) {
+                        canliUyariKutusu.className = 'alert alert-danger py-2 px-3 small mb-0';
+                        canliUyariKutusu.textContent = 'Ürünün alınacağı depo ile verileceği depo farklı olmalıdır.';
+                    } else if (yetersizKaynak) {
+                        canliUyariKutusu.className = 'alert alert-danger py-2 px-3 small mb-0';
+                        canliUyariKutusu.textContent = 'Alınacak depoda yalnızca ' + kaynakMiktar + ' adet stok var. ' + miktar + ' adet transfer edilemez.';
+                    }
+                    return;
+                }
+
+                // Dış Ticaretten Alım veya Stok Çıkışı görünümü
+                ozetKutu1Baslik.textContent = cikis ? 'Seçili Depo' : 'Eklenecek Depo';
+                ozetKutu2Baslik.textContent = 'Toplam Stok';
+                ozetKutu3Baslik.textContent = 'İşlem Sonrası';
+
+                if (seciliDepoId) {
+                    seciliDepoBilgiBand.className = 'p-2 px-3 rounded-3 mb-3 border ' + (cikis
+                        ? 'bg-danger-subtle border-danger-subtle text-danger-emphasis'
+                        : 'bg-success-subtle border-success-subtle text-success-emphasis');
+                    seciliDepoBilgiMetni.textContent = 'Seçili depodaki mevcut stok: ' + hedefMiktar + ' adet';
+                } else {
+                    seciliDepoBilgiBand.classList.add('d-none');
+                }
+
+                ozetDepoStok.textContent = hedefMiktar;
+                ozetDepoStok.className = 'fs-5 fw-bold text-primary';
+                ozetMevcutStok.textContent = seciliUrun.mevcutMiktar;
+                ozetMevcutStok.className = 'fs-5 fw-bold';
 
                 const sonraki = cikis
                     ? (seciliUrun.mevcutMiktar - miktar)
@@ -342,17 +558,16 @@
                 ozetSonrakiStok.textContent = sonraki;
                 ozetSonrakiStok.className = 'fs-5 fw-bold ' + (sonraki < 0 ? 'text-danger' : (sonraki <= seciliUrun.kritikSeviye ? 'text-warning' : 'text-success'));
 
-                canliUyariKutusu.classList.add('d-none');
-                if (cikis && seciliDepoId && miktar > depoMiktar) {
+                if (cikis && seciliDepoId && miktar > hedefMiktar) {
                     canliUyariKutusu.className = 'alert alert-danger py-2 px-3 small mb-0';
-                    canliUyariKutusu.textContent = 'Bu depoda yalnızca ' + depoMiktar + ' adet stok var. ' + miktar + ' adet çıkış yapılamaz.';
+                    canliUyariKutusu.textContent = 'Bu depoda yalnızca ' + hedefMiktar + ' adet stok var. ' + miktar + ' adet çıkış yapılamaz.';
                 } else if (sonraki <= seciliUrun.kritikSeviye) {
                     canliUyariKutusu.className = 'alert alert-warning py-2 px-3 small mb-0';
                     canliUyariKutusu.textContent = 'Dikkat: İşlem sonrasında ürün kritik stok seviyesinde veya altında kalacak (' + sonraki + ' ≤ ' + seciliUrun.kritikSeviye + ').';
                 }
             }
 
-            [turGiris, turCikis, urunSecimi, depoSecimi, miktarGirdi].forEach(el => {
+            [turGiris, turCikis, urunSecimi, kaynakDepoSecimi, depoSecimi, miktarGirdi].forEach(el => {
                 if (el) {
                     el.addEventListener('change', gorunumuGuncelle);
                     el.addEventListener('input', gorunumuGuncelle);

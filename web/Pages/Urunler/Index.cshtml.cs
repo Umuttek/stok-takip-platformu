@@ -14,14 +14,12 @@ public class IndexModel : PageModel
     public IndexModel(AppDbContext db) => _db = db;
 
     public List<Urun> Urunler { get; set; } = new();
-    public Dictionary<int, List<DepoKisaStok>> UrunDepoDagilimi { get; set; } = new();
+    public Dictionary<int, List<KritikStokYardimcisi.DepoStokDurumu>> UrunDepoDurumlari { get; set; } = new();
     public SelectList KategoriListesi { get; set; } = default!;
     public string? Arama { get; set; }
     public int? KategoriId { get; set; }
     public bool SadeceKritik { get; set; }
     public int KritikSayisi { get; set; }
-
-    public record DepoKisaStok(int DepoId, string DepoAdi, int Miktar);
 
     public async Task OnGetAsync(string? arama, int? kategoriId, bool sadeceKritik)
     {
@@ -37,35 +35,22 @@ public class IndexModel : PageModel
         }
         if (KategoriId.HasValue)
             sorgu = sorgu.Where(u => u.KategoriId == KategoriId);
+
+        var urunListesi = await sorgu.OrderBy(u => u.Ad).ToListAsync();
+        var tumDurumlar = await KritikStokYardimcisi.TumUrunDepoDurumlariniGetirAsync(_db, urunListesi);
+
+        var tumKritikler = await KritikStokYardimcisi.KritikDepoKayitlariniGetirAsync(_db);
+        KritikSayisi = tumKritikler.Select(k => k.Urun.Id).Distinct().Count();
+
         if (SadeceKritik)
-            sorgu = sorgu.Where(u => u.MevcutMiktar <= u.KritikStokSeviyesi);
+        {
+            urunListesi = urunListesi
+                .Where(u => tumDurumlar.TryGetValue(u.Id, out var dList) && dList.Any(d => d.KritikMi))
+                .ToList();
+        }
 
-        Urunler = await sorgu.OrderBy(u => u.Ad).ToListAsync();
-        KritikSayisi = await _db.Urunler.CountAsync(u => u.MevcutMiktar <= u.KritikStokSeviyesi);
-
-        var urunIdleri = Urunler.Select(u => u.Id).ToList();
-        var depoGruplari = await _db.StokHareketleri
-            .AsNoTracking()
-            .Include(h => h.Depo)
-            .Where(h => urunIdleri.Contains(h.UrunId) && h.Depo != null)
-            .GroupBy(h => new { h.UrunId, h.DepoId, DepoAdi = h.Depo!.Ad })
-            .Select(g => new
-            {
-                g.Key.UrunId,
-                g.Key.DepoId,
-                g.Key.DepoAdi,
-                Miktar = g.Sum(x => x.HareketTuru == "Cikis" ? -x.Miktar : x.Miktar)
-            })
-            .Where(x => x.Miktar > 0)
-            .ToListAsync();
-
-        UrunDepoDagilimi = depoGruplari
-            .GroupBy(x => x.UrunId)
-            .ToDictionary(
-                g => g.Key,
-                g => g.OrderByDescending(x => x.Miktar)
-                      .Select(x => new DepoKisaStok(x.DepoId, x.DepoAdi, x.Miktar))
-                      .ToList());
+        Urunler = urunListesi;
+        UrunDepoDurumlari = tumDurumlar;
 
         var kategoriler = await _db.Kategoriler.AsNoTracking().OrderBy(k => k.Ad).ToListAsync();
         KategoriListesi = new SelectList(kategoriler, nameof(Kategori.Id), nameof(Kategori.Ad), KategoriId);

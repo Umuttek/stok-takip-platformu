@@ -21,11 +21,10 @@ public class DetayModel : PageModel
 
     public Urun Urun { get; set; } = default!;
     public string? FotografBase64 { get; set; }
-    public List<DepoZimmetSatiri> DepoStoklari { get; set; } = new();
+    public List<KritikStokYardimcisi.DepoStokDurumu> DepoStoklari { get; set; } = new();
+    public List<KritikStokYardimcisi.DepoStokDurumu> KritikDepolar { get; set; } = new();
     public List<StokHareketi> SonHareketler { get; set; } = new();
     public int? VarsayilanDepoId { get; set; }
-
-    public record DepoZimmetSatiri(int DepoId, string DepoAdi, string? DepoKonum, int Miktar);
 
     public async Task<IActionResult> OnGetAsync(int id)
     {
@@ -40,36 +39,58 @@ public class DetayModel : PageModel
         Urun = urun;
         FotografBase64 = UrunFormYardimcisi.FotografOku(_env, id);
 
-        var tumDepolar = await _db.Depolar
-            .AsNoTracking()
-            .OrderBy(d => d.Ad)
-            .ToListAsync();
+        DepoStoklari = await KritikStokYardimcisi.UrunDepoDurumlariniGetirAsync(_db, urun);
+        KritikDepolar = DepoStoklari.Where(d => d.KritikMi).ToList();
+        VarsayilanDepoId = KritikDepolar.FirstOrDefault()?.DepoId ?? DepoStoklari.FirstOrDefault()?.DepoId;
 
-        var hareketler = await _db.StokHareketleri
+        SonHareketler = await _db.StokHareketleri
             .AsNoTracking()
             .Include(h => h.Depo)
             .Include(h => h.Kullanici)
             .Where(h => h.UrunId == id)
             .OrderByDescending(h => h.Tarih)
             .ThenByDescending(h => h.Id)
+            .Take(10)
             .ToListAsync();
 
-        DepoStoklari = tumDepolar
-            .Select(d =>
-            {
-                var net = hareketler
-                    .Where(h => h.DepoId == d.Id)
-                    .Sum(h => h.HareketTuru == "Cikis" ? -h.Miktar : h.Miktar);
-
-                return new DepoZimmetSatiri(d.Id, d.Ad, d.Konum, Math.Max(0, net));
-            })
-            .OrderByDescending(x => x.Miktar)
-            .ThenBy(x => x.DepoAdi)
-            .ToList();
-
-        VarsayilanDepoId = DepoStoklari.FirstOrDefault()?.DepoId;
-        SonHareketler = hareketler.Take(10).ToList();
-
         return Page();
+    }
+
+    public async Task<IActionResult> OnPostDepoKritikKaydetAsync(int id, int depoId, int kritikSeviye)
+    {
+        if (!User.IsInRole("Yonetici"))
+            return Forbid();
+
+        if (kritikSeviye < 0 || kritikSeviye > 1_000_000)
+        {
+            TempData["Hata"] = "Kritik stok seviyesi 0 ile 1.000.000 arasında olmalıdır.";
+            return RedirectToPage(new { id });
+        }
+
+        var urun = await _db.Urunler.FindAsync(id);
+        var depo = await _db.Depolar.FindAsync(depoId);
+        if (urun == null || depo == null)
+            return NotFound();
+
+        var mevcut = await _db.UrunDepoKritikleri
+            .FirstOrDefaultAsync(k => k.UrunId == id && k.DepoId == depoId);
+
+        if (mevcut == null)
+        {
+            _db.UrunDepoKritikleri.Add(new UrunDepoKritik
+            {
+                UrunId = id,
+                DepoId = depoId,
+                KritikStokSeviyesi = kritikSeviye
+            });
+        }
+        else
+        {
+            mevcut.KritikStokSeviyesi = kritikSeviye;
+        }
+
+        await _db.SaveChangesAsync();
+        TempData["Basari"] = $"\"{depo.Ad}\" deposu için kritik stok seviyesi {kritikSeviye} adet olarak güncellendi.";
+        return RedirectToPage(new { id });
     }
 }

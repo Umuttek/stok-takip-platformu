@@ -1,0 +1,262 @@
+@page
+@model StokTakip.Pages.Satis.YapModel
+@{
+    ViewData["Title"] = "Satış Yap";
+    var islemYapilabilir = Model.UrunVar && Model.DepoVar;
+}
+
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a asp-page="/Index">Ana Sayfa</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Satış Yap</li>
+    </ol>
+</nav>
+
+@if (Model.KritikBildirUrunId.HasValue)
+{
+    <div class="alert alert-warning border-warning shadow-sm d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <strong>Kritik Stok Uyarısı:</strong> "@Model.KritikBildirUrunAdi" kritik stok seviyesinde veya altına düştü!
+        </div>
+        <a asp-page="/StokTalepleri/Olustur"
+           asp-route-urunId="@Model.KritikBildirUrunId"
+           asp-route-depoId="@Model.KritikBildirDepoId"
+           class="btn btn-sm btn-danger fw-semibold">
+            Yöneticiye Bildir →
+        </a>
+    </div>
+}
+
+@if (!islemYapilabilir)
+{
+    <div class="alert alert-warning shadow-sm">
+        Satış yapabilmek için sistemde kayıtlı ürün ve depo bulunmalıdır.
+    </div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-success text-white py-3 d-flex justify-content-between align-items-center">
+                <div>
+                    <h1 class="h5 mb-0 fw-bold">Satış Yap</h1>
+                    <small class="opacity-75">Satılan ürün adedi seçilen deponun stoğundan otomatik düşülür.</small>
+                </div>
+                <span class="badge bg-white text-success fs-6 px-3 py-2">SATIŞ</span>
+            </div>
+
+            <div class="card-body p-3 p-md-4">
+                <form method="post">
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="Girdi.UrunId" class="form-label fw-semibold">Ürün <span class="text-danger">*</span></label>
+                        <select asp-for="Girdi.UrunId" asp-items="Model.UrunListesi" class="form-select" id="urunSecimi">
+                            <option value="">-- Satılacak ürünü seçin --</option>
+                        </select>
+                        <span asp-validation-for="Girdi.UrunId" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Girdi.DepoId" class="form-label fw-semibold">Satışın Yapıldığı Depo <span class="text-danger">*</span></label>
+                        <select asp-for="Girdi.DepoId" asp-items="Model.DepoListesi" class="form-select" id="depoSecimi">
+                            <option value="">-- Depo seçin --</option>
+                        </select>
+                        <span asp-validation-for="Girdi.DepoId" class="text-danger small"></span>
+                    </div>
+
+                    <div id="seciliDepoBilgiBand" class="p-2 px-3 rounded-3 mb-3 border d-none">
+                        <span class="fw-bold small" id="seciliDepoBilgiMetni"></span>
+                    </div>
+
+                    <div class="mb-4">
+                        <label asp-for="Girdi.Miktar" class="form-label fw-semibold">Satış Adedi <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <button type="button" class="btn btn-outline-secondary" id="miktarAzalt">-</button>
+                            <input asp-for="Girdi.Miktar" type="number" min="1" max="100000" class="form-control text-center fw-bold fs-5" id="miktarGirdi" />
+                            <button type="button" class="btn btn-outline-secondary" id="miktarArttir">+</button>
+                        </div>
+                        <span asp-validation-for="Girdi.Miktar" class="text-danger small"></span>
+                        <div class="d-flex flex-wrap gap-1 mt-2">
+                            <span class="small text-muted me-1 align-self-center">Hızlı ekle:</span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary hizli-miktar" data-ekle="1">+1</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary hizli-miktar" data-ekle="5">+5</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary hizli-miktar" data-ekle="10">+10</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary hizli-miktar" data-ekle="25">+25</button>
+                            <button type="button" class="btn btn-sm btn-link text-decoration-none ms-auto" id="miktarSifirla">1'e Sıfırla</button>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-column flex-sm-row gap-2 pt-2 border-top">
+                        <button type="submit" class="btn btn-success fw-semibold flex-grow-1 py-2" disabled="@(!islemYapilabilir)">
+                            Satışı Tamamla ve Stoktan Düş
+                        </button>
+                        <a asp-page="/Index" class="btn btn-outline-secondary py-2">Ana Sayfa</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold py-3">
+                Anlık Stok Bilgisi
+            </div>
+            <div class="card-body">
+                <div id="urunSecilmediBilgi" class="text-muted small py-3 text-center">
+                    Stok durumunu görmek için soldan bir <strong>ürün</strong> seçin.
+                </div>
+                <div id="urunStokDetay" class="d-none">
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <div>
+                            <span class="badge text-bg-light border font-monospace" id="ozetUrunKodu">-</span>
+                            <h5 class="mb-0 mt-1 fw-bold" id="ozetUrunAdi">-</h5>
+                            <small class="text-muted" id="ozetKategori">-</small>
+                        </div>
+                        <span class="badge" id="ozetKritikRozet">-</span>
+                    </div>
+
+                    <div class="row g-2 mb-3 text-center">
+                        <div class="col-4">
+                            <div class="p-2 rounded bg-body-tertiary border">
+                                <div class="text-muted small">Depo Stoğu</div>
+                                <div class="fs-5 fw-bold text-primary" id="ozetDepoStok">0</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2 rounded bg-body-tertiary border">
+                                <div class="text-muted small">Toplam Stok</div>
+                                <div class="fs-5 fw-bold" id="ozetMevcutStok">0</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2 rounded bg-body-tertiary border">
+                                <div class="text-muted small">Satış Sonrası</div>
+                                <div class="fs-5 fw-bold" id="ozetSonrakiStok">0</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="small text-muted mb-2">
+                        Kritik stok eşiği: <strong id="ozetKritikSeviye">0</strong> adet
+                    </div>
+                    <div id="canliUyariKutusu" class="alert py-2 px-3 small mb-0 d-none"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            const urunVerileri = @Html.Raw(Model.UrunStokJson);
+            const urunMap = new Map(urunVerileri.map(u => [String(u.id), u]));
+
+            const urunSecimi = document.getElementById('urunSecimi');
+            const depoSecimi = document.getElementById('depoSecimi');
+            const miktarGirdi = document.getElementById('miktarGirdi');
+            const seciliDepoBilgiBand = document.getElementById('seciliDepoBilgiBand');
+            const seciliDepoBilgiMetni = document.getElementById('seciliDepoBilgiMetni');
+            const urunSecilmediBilgi = document.getElementById('urunSecilmediBilgi');
+            const urunStokDetay = document.getElementById('urunStokDetay');
+            const ozetUrunKodu = document.getElementById('ozetUrunKodu');
+            const ozetUrunAdi = document.getElementById('ozetUrunAdi');
+            const ozetKategori = document.getElementById('ozetKategori');
+            const ozetKritikRozet = document.getElementById('ozetKritikRozet');
+            const ozetDepoStok = document.getElementById('ozetDepoStok');
+            const ozetMevcutStok = document.getElementById('ozetMevcutStok');
+            const ozetSonrakiStok = document.getElementById('ozetSonrakiStok');
+            const ozetKritikSeviye = document.getElementById('ozetKritikSeviye');
+            const canliUyariKutusu = document.getElementById('canliUyariKutusu');
+
+            function guncelle() {
+                const miktar = Math.max(0, parseInt(miktarGirdi.value || '0', 10) || 0);
+                const urun = urunMap.get(String(urunSecimi.value));
+                const depoId = String(depoSecimi.value || '');
+
+                if (!urun) {
+                    urunSecilmediBilgi.classList.remove('d-none');
+                    urunStokDetay.classList.add('d-none');
+                    seciliDepoBilgiBand.classList.add('d-none');
+                    return;
+                }
+
+                urunSecilmediBilgi.classList.add('d-none');
+                urunStokDetay.classList.remove('d-none');
+
+                const depoMiktar = (depoId && urun.depoStoklari && Object.prototype.hasOwnProperty.call(urun.depoStoklari, depoId))
+                    ? urun.depoStoklari[depoId]
+                    : 0;
+                const depoKritik = (depoId && urun.depoKritikleri && Object.prototype.hasOwnProperty.call(urun.depoKritikleri, depoId))
+                    ? urun.depoKritikleri[depoId]
+                    : urun.kritikSeviye;
+
+                if (depoId) {
+                    const yetersiz = miktar > depoMiktar;
+                    seciliDepoBilgiBand.className = 'p-2 px-3 rounded-3 mb-3 border ' + (yetersiz
+                        ? 'bg-danger-subtle border-danger-subtle text-danger-emphasis'
+                        : 'bg-success-subtle border-success-subtle text-success-emphasis');
+                    seciliDepoBilgiMetni.textContent = 'Seçili depodaki mevcut stok: ' + depoMiktar + ' adet' + (depoKritik > 0 ? ' (Bu depo kritik eşiği: ' + depoKritik + ')' : '');
+                } else {
+                    seciliDepoBilgiBand.classList.add('d-none');
+                }
+
+                ozetUrunKodu.textContent = 'Barkod: ' + urun.kod;
+                ozetUrunAdi.textContent = urun.ad;
+                ozetKategori.textContent = 'Kategori: ' + urun.kategori;
+                ozetDepoStok.textContent = depoMiktar;
+                ozetMevcutStok.textContent = urun.mevcutMiktar;
+                ozetKritikSeviye.textContent = depoKritik;
+
+                const kritik = depoKritik > 0 && depoMiktar <= depoKritik;
+                ozetKritikRozet.className = 'badge ' + (kritik ? 'text-bg-danger' : 'text-bg-success');
+                ozetKritikRozet.textContent = kritik ? 'Depoda Kritik' : 'Depoda Yeterli';
+
+                const sonrakiDepo = depoMiktar - miktar;
+                ozetSonrakiStok.textContent = sonrakiDepo;
+                ozetSonrakiStok.className = 'fs-5 fw-bold ' + (sonrakiDepo < 0 ? 'text-danger' : (depoKritik > 0 && sonrakiDepo <= depoKritik ? 'text-warning' : 'text-success'));
+
+                canliUyariKutusu.classList.add('d-none');
+                if (depoId && miktar > depoMiktar) {
+                    canliUyariKutusu.className = 'alert alert-danger py-2 px-3 small mb-0';
+                    canliUyariKutusu.textContent = 'Bu depoda yalnızca ' + depoMiktar + ' adet stok var. ' + miktar + ' adet satış yapılamaz.';
+                } else if (depoKritik > 0 && sonrakiDepo <= depoKritik) {
+                    canliUyariKutusu.className = 'alert alert-warning py-2 px-3 small mb-0';
+                    canliUyariKutusu.textContent = 'Satış sonrası bu depodaki stok kritik seviyede veya altında kalacak (' + sonrakiDepo + ' ≤ ' + depoKritik + ').';
+                }
+            }
+
+            [urunSecimi, depoSecimi, miktarGirdi].forEach(el => {
+                if (el) {
+                    el.addEventListener('change', guncelle);
+                    el.addEventListener('input', guncelle);
+                }
+            });
+
+            document.getElementById('miktarAzalt')?.addEventListener('click', () => {
+                miktarGirdi.value = Math.max(1, (parseInt(miktarGirdi.value || '1', 10) || 1) - 1);
+                guncelle();
+            });
+            document.getElementById('miktarArttir')?.addEventListener('click', () => {
+                miktarGirdi.value = Math.min(100000, (parseInt(miktarGirdi.value || '0', 10) || 0) + 1);
+                guncelle();
+            });
+            document.getElementById('miktarSifirla')?.addEventListener('click', () => {
+                miktarGirdi.value = 1;
+                guncelle();
+            });
+            document.querySelectorAll('.hizli-miktar').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const ekle = parseInt(btn.getAttribute('data-ekle') || '0', 10);
+                    miktarGirdi.value = Math.min(100000, (parseInt(miktarGirdi.value || '0', 10) || 0) + ekle);
+                    guncelle();
+                });
+            });
+
+            guncelle();
+        })();
+    </script>
+}

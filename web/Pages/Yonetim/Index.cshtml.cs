@@ -36,9 +36,12 @@ public class IndexModel : PageModel
     public int ToplamKullaniciSayisi { get; set; }
     public int YoneticiSayisi { get; set; }
     public int CalisanSayisi { get; set; }
+    public int BekleyenKayitTalebiSayisi { get; set; }
+    public int BekleyenStokTalebiSayisi { get; set; }
+    public int ToplamBekleyenTalepSayisi => BekleyenKayitTalebiSayisi + BekleyenStokTalebiSayisi;
 
     // Tablo ve Özet Listeleri
-    public List<Urun> KritikUrunler { get; set; } = new();
+    public List<KritikStokYardimcisi.KritikKayit> KritikDepoKayitlari { get; set; } = new();
     public List<StokHareketi> SonHareketler { get; set; } = new();
     public List<DepoOzetSatiri> DepoOzetleri { get; set; } = new();
     public List<KategoriOzetSatiri> KategoriOzetleri { get; set; } = new();
@@ -178,7 +181,9 @@ public class IndexModel : PageModel
     {
         UrunCesidiSayisi = await _db.Urunler.CountAsync();
         ToplamStokAdedi = await _db.Urunler.SumAsync(u => (long?)u.MevcutMiktar) ?? 0;
-        KritikUrunSayisi = await _db.Urunler.CountAsync(u => u.MevcutMiktar <= u.KritikStokSeviyesi);
+        var tumKritikKayitlar = await KritikStokYardimcisi.KritikDepoKayitlariniGetirAsync(_db);
+        KritikUrunSayisi = tumKritikKayitlar.Select(k => k.Urun.Id).Distinct().Count();
+        KritikDepoKayitlari = tumKritikKayitlar.Take(8).ToList();
         KategoriSayisi = await _db.Kategoriler.CountAsync();
         DepoSayisi = await _db.Depolar.CountAsync();
 
@@ -194,14 +199,6 @@ public class IndexModel : PageModel
 
         var yediGunOnce = DateTime.UtcNow.AddDays(-7);
         Son7GunHareketSayisi = await _db.StokHareketleri.CountAsync(h => h.Tarih >= yediGunOnce);
-
-        KritikUrunler = await _db.Urunler
-            .AsNoTracking()
-            .Include(u => u.Kategori)
-            .Where(u => u.MevcutMiktar <= u.KritikStokSeviyesi)
-            .OrderBy(u => u.MevcutMiktar)
-            .Take(8)
-            .ToListAsync();
 
         SonHareketler = await _db.StokHareketleri
             .AsNoTracking()
@@ -267,5 +264,7 @@ public class IndexModel : PageModel
         ToplamKullaniciSayisi = Kullanicilar.Count;
         YoneticiSayisi = Kullanicilar.Count(k => k.YoneticiMi);
         CalisanSayisi = Kullanicilar.Count(k => !k.YoneticiMi);
+        BekleyenKayitTalebiSayisi = await _db.KayitTalepleri.CountAsync(t => t.Durum == "Beklemede");
+        BekleyenStokTalebiSayisi = await _db.StokIstekleri.CountAsync(t => t.Durum == "Beklemede");
     }
 }

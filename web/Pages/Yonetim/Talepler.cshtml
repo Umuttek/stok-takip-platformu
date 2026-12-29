@@ -1,0 +1,333 @@
+@page
+@model StokTakip.Pages.Yonetim.TaleplerModel
+@{
+    ViewData["Title"] = "Talepler";
+    var stokAktif = Model.AktifSekme == "stok";
+    var toplamStok = Model.BekleyenStokSayisi + Model.OnaylananStokSayisi + Model.ReddedilenStokSayisi;
+    var toplamKayit = Model.BekleyenKayitSayisi + Model.OnaylananKayitSayisi + Model.ReddedilenKayitSayisi;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 sayfa-baslik-bar">
+    <div>
+        <h2 class="mb-0">Talepler</h2>
+        <small class="text-muted">
+            Çalışanlardan gelen kritik stok taleplerini ve yeni kullanıcı kayıt taleplerini tek ekrandan yönetin.
+        </small>
+    </div>
+    <a asp-page="/Yonetim/Index" class="btn btn-outline-secondary">← Ana Sayfaya Dön</a>
+</div>
+
+<!-- Ana Sekmeler: Stok Talepleri & Yeni Kayıt Talepleri -->
+<ul class="nav nav-pills gap-2 mb-4">
+    <li class="nav-item">
+        <a asp-page="./Talepler" asp-route-sekme="stok"
+           class="nav-link fw-semibold @(stokAktif ? "active" : "bg-white border text-dark")">
+            Stok Talepleri
+            <span class="badge rounded-pill @(Model.BekleyenStokSayisi > 0 ? "text-bg-danger" : "text-bg-secondary") ms-1">
+                @Model.BekleyenStokSayisi bekleyen
+            </span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a asp-page="./Talepler" asp-route-sekme="kayit"
+           class="nav-link fw-semibold @(!stokAktif ? "active" : "bg-white border text-dark")">
+            Yeni Kayıt Talepleri
+            <span class="badge rounded-pill @(Model.BekleyenKayitSayisi > 0 ? "text-bg-warning" : "text-bg-secondary") ms-1">
+                @Model.BekleyenKayitSayisi bekleyen
+            </span>
+        </a>
+    </li>
+</ul>
+
+@if (stokAktif)
+{
+    <!-- Stok Talepleri Durum Filtreleri -->
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <a asp-page="./Talepler" asp-route-sekme="stok"
+           class="btn btn-sm @(string.IsNullOrEmpty(Model.DurumFiltre) ? "btn-dark" : "btn-outline-secondary")">
+            Tümü <span class="badge rounded-pill text-bg-light ms-1">@toplamStok</span>
+        </a>
+        <a asp-page="./Talepler" asp-route-sekme="stok" asp-route-durum="Beklemede"
+           class="btn btn-sm @(Model.DurumFiltre == "Beklemede" ? "btn-warning" : "btn-outline-warning")">
+            Beklemede <span class="badge rounded-pill text-bg-dark ms-1">@Model.BekleyenStokSayisi</span>
+        </a>
+        <a asp-page="./Talepler" asp-route-sekme="stok" asp-route-durum="Onaylandi"
+           class="btn btn-sm @(Model.DurumFiltre == "Onaylandi" ? "btn-success" : "btn-outline-success")">
+            Onaylanan <span class="badge rounded-pill text-bg-light text-dark ms-1">@Model.OnaylananStokSayisi</span>
+        </a>
+        <a asp-page="./Talepler" asp-route-sekme="stok" asp-route-durum="Reddedildi"
+           class="btn btn-sm @(Model.DurumFiltre == "Reddedildi" ? "btn-danger" : "btn-outline-danger")">
+            Reddedilen <span class="badge rounded-pill text-bg-light text-dark ms-1">@Model.ReddedilenStokSayisi</span>
+        </a>
+    </div>
+
+    @if (Model.StokTalepleri.Count == 0)
+    {
+        <div class="card shadow-sm border-0">
+            <div class="card-body text-center py-5 text-muted">
+                @(string.IsNullOrEmpty(Model.DurumFiltre)
+                    ? "Henüz gelen bir kritik stok talebi bulunmuyor."
+                    : "Bu durumda stok talebi bulunmuyor.")
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm border-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 table-responsive-cards">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Tarih</th>
+                            <th>Ürün</th>
+                            <th>Talep Edilen Depo</th>
+                            <th class="text-end">Talep Adedi</th>
+                            <th>Talep Eden</th>
+                            <th class="text-center">Durum</th>
+                            <th class="text-end">İşlemler</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in Model.StokTalepleri)
+                        {
+                            var beklemede = t.Durum == "Beklemede";
+                            var onaylandi = t.Durum == "Onaylandi";
+                            var talepEden = !string.IsNullOrWhiteSpace(t.TalepSahibi?.AdSoyad)
+                                ? t.TalepSahibi.AdSoyad
+                                : (t.TalepSahibi?.Email ?? "-");
+                            <tr>
+                                <td data-label="Tarih" class="small text-muted text-nowrap">
+                                    @t.TalepTarihi.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                                </td>
+                                <td data-label="Ürün">
+                                    @if (t.Urun != null)
+                                    {
+                                        <div>
+                                            <code class="me-1">@t.Urun.UrunKodu</code>
+                                            <a asp-page="/Urunler/Detay" asp-route-id="@t.UrunId" class="fw-semibold text-dark text-decoration-none">
+                                                @t.Urun.Ad
+                                            </a>
+                                        </div>
+                                        <small class="text-muted">
+                                            Mevcut: <strong class="@(t.Urun.KritikMi ? "text-danger" : "")">@t.Urun.MevcutMiktar</strong>
+                                            · Kritik Eşik: @t.Urun.KritikStokSeviyesi
+                                        </small>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td data-label="Talep Edilen Depo">
+                                    <span class="fw-medium">@(t.Depo?.Ad ?? "-")</span>
+                                    @if (!string.IsNullOrWhiteSpace(t.Depo?.Konum))
+                                    {
+                                        <div class="small text-muted">@t.Depo.Konum</div>
+                                    }
+                                </td>
+                                <td data-label="Talep Adedi" class="text-end fw-bold text-primary fs-6">
+                                    +@t.Miktar
+                                </td>
+                                <td data-label="Talep Eden" class="small">@talepEden</td>
+                                <td data-label="Durum" class="text-center">
+                                    @if (beklemede)
+                                    {
+                                        <span class="badge text-bg-warning">Beklemede</span>
+                                    }
+                                    else if (onaylandi)
+                                    {
+                                        <span class="badge text-bg-success">Onaylandı</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge text-bg-danger">Reddedildi</span>
+                                    }
+                                </td>
+                                <td data-label="İşlemler" class="text-end text-nowrap">
+                                    @if (beklemede)
+                                    {
+                                        <a asp-page="/Yonetim/TalepDetay" asp-route-id="@t.Id" class="btn btn-sm btn-primary fw-semibold">
+                                            İncele / Temin Et →
+                                        </a>
+                                        <form method="post" asp-page-handler="StokReddet" asp-route-id="@t.Id" class="d-inline">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                    onclick="return confirm('Bu stok talebini reddetmek istediğinize emin misiniz?');">
+                                                Reddet
+                                            </button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <a asp-page="/Yonetim/TalepDetay" asp-route-id="@t.Id" class="btn btn-sm btn-outline-secondary">
+                                            Detay
+                                        </a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+}
+else
+{
+    @if (Model.SonOnaylananKayit != null)
+    {
+        var onaylanan = Model.SonOnaylananKayit;
+        <div class="card shadow-sm border-success mb-4">
+            <div class="card-header bg-success text-white fw-semibold d-flex justify-content-between align-items-center">
+                <span>Hesap Oluşturuldu — Giriş Bilgilerini İlet</span>
+                <span class="badge bg-white text-success">Onaylandı</span>
+            </div>
+            <div class="card-body">
+                <div class="row g-3 align-items-center">
+                    <div class="col-md-8">
+                        <div class="fw-bold mb-1">@onaylanan.AdSoyad</div>
+                        <div class="small text-muted mb-2">
+                            İletişim: @onaylanan.IletisimNumarasi · Kişisel E-posta: <strong>@onaylanan.Eposta</strong>
+                        </div>
+                        <div class="d-flex flex-wrap gap-3 small">
+                            <div>
+                                <span class="text-muted">Kullanıcı Adı:</span>
+                                <code class="fs-6 ms-1">@onaylanan.OlusturulanKullaniciAdi</code>
+                            </div>
+                            <div>
+                                <span class="text-muted">Varsayılan Şifre:</span>
+                                <code class="fs-6 ms-1">@onaylanan.OlusturulanVarsayilanSifre</code>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4 text-md-end">
+                        <a href="@Model.GmailLinkOlustur(onaylanan)" target="_blank" rel="noopener noreferrer"
+                           class="btn btn-primary fw-semibold w-100 w-md-auto">
+                            ✉ Gmail ile Gönder (@onaylanan.Eposta)
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Yeni Kayıt Talepleri Durum Filtreleri -->
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <a asp-page="./Talepler" asp-route-sekme="kayit"
+           class="btn btn-sm @(string.IsNullOrEmpty(Model.DurumFiltre) ? "btn-dark" : "btn-outline-secondary")">
+            Tümü <span class="badge rounded-pill text-bg-light ms-1">@toplamKayit</span>
+        </a>
+        <a asp-page="./Talepler" asp-route-sekme="kayit" asp-route-durum="Beklemede"
+           class="btn btn-sm @(Model.DurumFiltre == "Beklemede" ? "btn-warning" : "btn-outline-warning")">
+            Beklemede <span class="badge rounded-pill text-bg-dark ms-1">@Model.BekleyenKayitSayisi</span>
+        </a>
+        <a asp-page="./Talepler" asp-route-sekme="kayit" asp-route-durum="Onaylandi"
+           class="btn btn-sm @(Model.DurumFiltre == "Onaylandi" ? "btn-success" : "btn-outline-success")">
+            Onaylanan <span class="badge rounded-pill text-bg-light text-dark ms-1">@Model.OnaylananKayitSayisi</span>
+        </a>
+        <a asp-page="./Talepler" asp-route-sekme="kayit" asp-route-durum="Reddedildi"
+           class="btn btn-sm @(Model.DurumFiltre == "Reddedildi" ? "btn-danger" : "btn-outline-danger")">
+            Reddedilen <span class="badge rounded-pill text-bg-light text-dark ms-1">@Model.ReddedilenKayitSayisi</span>
+        </a>
+    </div>
+
+    @if (Model.KayitTalepleri.Count == 0)
+    {
+        <div class="card shadow-sm border-0">
+            <div class="card-body text-center py-5 text-muted">
+                @(string.IsNullOrEmpty(Model.DurumFiltre)
+                    ? "Henüz gelen bir kayıt talebi bulunmuyor."
+                    : "Bu durumda kayıt talebi bulunmuyor.")
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm border-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 table-responsive-cards">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Talep Tarihi</th>
+                            <th>Ad Soyad</th>
+                            <th>İletişim Bilgileri</th>
+                            <th>Durum</th>
+                            <th>Oluşturulan Hesap</th>
+                            <th class="text-end">İşlemler</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in Model.KayitTalepleri)
+                        {
+                            var beklemede = t.Durum == "Beklemede";
+                            var onaylandi = t.Durum == "Onaylandi";
+                            <tr>
+                                <td data-label="Talep Tarihi" class="small text-muted text-nowrap">
+                                    @t.TalepTarihi.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                                </td>
+                                <td data-label="Ad Soyad" class="fw-semibold">
+                                    @t.AdSoyad
+                                </td>
+                                <td data-label="İletişim">
+                                    <div class="small">@t.Eposta</div>
+                                    <div class="small text-muted">@t.IletisimNumarasi</div>
+                                </td>
+                                <td data-label="Durum">
+                                    @if (beklemede)
+                                    {
+                                        <span class="badge text-bg-warning">Beklemede</span>
+                                    }
+                                    else if (onaylandi)
+                                    {
+                                        <span class="badge text-bg-success">Onaylandı</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge text-bg-danger">Reddedildi</span>
+                                    }
+                                </td>
+                                <td data-label="Oluşturulan Hesap" class="small">
+                                    @if (onaylandi && !string.IsNullOrWhiteSpace(t.OlusturulanKullaniciAdi))
+                                    {
+                                        <div><code>@t.OlusturulanKullaniciAdi</code></div>
+                                        <div class="text-muted">Şifre: <code>@t.OlusturulanVarsayilanSifre</code></div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td data-label="İşlemler" class="text-end text-nowrap">
+                                    @if (beklemede)
+                                    {
+                                        <form method="post" asp-page-handler="KayitOnayla" asp-route-id="@t.Id" class="d-inline">
+                                            <button type="submit" class="btn btn-sm btn-success fw-semibold">
+                                                ✓ Hesabı Onayla
+                                            </button>
+                                        </form>
+                                        <form method="post" asp-page-handler="KayitReddet" asp-route-id="@t.Id" class="d-inline">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                    onclick="return confirm('Bu kayıt talebini reddetmek istediğinize emin misiniz?');">
+                                                Reddet
+                                            </button>
+                                        </form>
+                                    }
+                                    else if (onaylandi && !string.IsNullOrWhiteSpace(t.OlusturulanKullaniciAdi))
+                                    {
+                                        <a href="@Model.GmailLinkOlustur(t)" target="_blank" rel="noopener noreferrer"
+                                           class="btn btn-sm btn-primary fw-semibold">
+                                            ✉ Mail Gönder
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">İşlem tamamlandı</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+}

@@ -85,7 +85,7 @@ public class EkleModel : PageModel
             await UrunFormYardimcisi.FotografKaydetAsync(_env, Urun.Id, FotografBase64);
         }
 
-        // Başlangıç stoğunu seçilen depoya zimmetle
+        // Başlangıç stoğunu seçilen depoya zimmetle ve o depo için kritik stok eşiğini kaydet
         var hareket = new StokHareketi
         {
             UrunId = Urun.Id,
@@ -96,6 +96,12 @@ public class EkleModel : PageModel
             KullaniciId = _userManager.GetUserId(User)
         };
         _db.StokHareketleri.Add(hareket);
+        _db.UrunDepoKritikleri.Add(new UrunDepoKritik
+        {
+            UrunId = Urun.Id,
+            DepoId = depo.Id,
+            KritikStokSeviyesi = Urun.KritikStokSeviyesi
+        });
         await _db.SaveChangesAsync();
 
         TempData["Basari"] = $"\"{Urun.Ad}\" ({Urun.UrunKodu}) eklendi ve {Urun.MevcutMiktar} adet başlangıç stoğu \"{depo.Ad}\" deposuna zimmetlendi.";

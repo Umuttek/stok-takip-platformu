@@ -7,21 +7,29 @@
 }
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 sayfa-baslik-bar">
     <div>
-        <h2 class="mb-0">Ürünler</h2>
+        <h2 class="mb-0">@(yonetici ? "Ürünler" : "Stok Sorgula")</h2>
         <small class="text-muted">
             @Model.Urunler.Count ürün listeleniyor
             @if (Model.KritikSayisi > 0)
             {
-                <span>· <a asp-page="Index" asp-route-sadeceKritik="true" class="text-danger">@Model.KritikSayisi ürün kritik stokta</a></span>
+                <span>· <a asp-page="Index" asp-route-sadeceKritik="true" class="text-danger">@Model.KritikSayisi ürün depo kritik stoğunda</a></span>
             }
         </small>
     </div>
     <div class="aksiyon-grup d-flex flex-wrap gap-2">
-        <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Giris" class="btn btn-outline-success">+ Stok Girişi</a>
-        <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Cikis" class="btn btn-outline-danger">- Stok Çıkışı</a>
         @if (yonetici)
         {
+            <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Giris" class="btn btn-outline-success">+ Stok Girişi</a>
+            <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Cikis" class="btn btn-outline-danger">- Stok Çıkışı</a>
             <a asp-page="Ekle" class="btn btn-primary">+ Yeni Ürün</a>
+        }
+        else
+        {
+            <a asp-page="/Satis/Yap" class="btn btn-success fw-semibold">Satış Yap</a>
+            @if (Model.KritikSayisi > 0)
+            {
+                <a asp-page="/StokTalepleri/Olustur" class="btn btn-outline-danger fw-semibold">Yöneticiye Bildir</a>
+            }
         }
     </div>
 </div>
@@ -66,20 +74,22 @@ else
                 <thead class="table-light">
                     <tr>
                         <th>Barkod Kodu</th>
-                        <th>Ürün Adı & Depo Zimmeti</th>
+                        <th>Ürün Adı & Depo Stokları</th>
                         <th>Kategori</th>
-                        <th class="text-end">Mevcut</th>
-                        <th class="text-end">Kritik Seviye</th>
-                        <th class="text-center">Durum</th>
+                        <th class="text-end">Toplam Stok</th>
+                        <th class="text-center">Depo Durumu</th>
                         <th class="text-end">İşlemler</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var u in Model.Urunler)
                     {
-                        var depolar = Model.UrunDepoDagilimi.TryGetValue(u.Id, out var liste) ? liste : null;
-                        var varsayilanDepoId = depolar?.FirstOrDefault()?.DepoId;
-                        <tr class="@(u.KritikMi ? "table-danger" : "")">
+                        var depoDurumlari = Model.UrunDepoDurumlari.TryGetValue(u.Id, out var liste) ? liste : new List<StokTakip.Data.KritikStokYardimcisi.DepoStokDurumu>();
+                        var kritikDepolar = depoDurumlari.Where(d => d.KritikMi).ToList();
+                        var urunKritik = kritikDepolar.Count > 0;
+                        var gorunenDepolar = depoDurumlari.Where(d => d.MevcutMiktar > 0 || d.KritikMi).ToList();
+                        var varsayilanDepoId = kritikDepolar.FirstOrDefault()?.DepoId ?? gorunenDepolar.FirstOrDefault()?.DepoId;
+                        <tr class="@(urunKritik ? "table-danger" : "")">
                             <td data-label="Barkod Kodu">
                                 <a asp-page="Detay" asp-route-id="@u.Id" class="text-decoration-none">
                                     <code>@u.UrunKodu</code>
@@ -94,13 +104,13 @@ else
                                     {
                                         <div class="small text-muted">@u.Aciklama</div>
                                     }
-                                    @if (depolar != null && depolar.Count > 0)
+                                    @if (gorunenDepolar.Count > 0)
                                     {
                                         <div class="d-flex flex-wrap gap-1 mt-1">
-                                            @foreach (var d in depolar)
+                                            @foreach (var d in gorunenDepolar)
                                             {
-                                                <span class="badge bg-light text-dark border fw-normal">
-                                                    @d.DepoAdi: <strong>@d.Miktar</strong>
+                                                <span class="badge @(d.KritikMi ? "text-bg-danger" : "bg-light text-dark border") fw-normal">
+                                                    @d.DepoAdi: <strong>@d.MevcutMiktar</strong>@(d.KritikSeviye > 0 ? $" / Eşik: {d.KritikSeviye}" : "")
                                                 </span>
                                             }
                                         </div>
@@ -108,12 +118,11 @@ else
                                 </div>
                             </td>
                             <td data-label="Kategori">@u.Kategori?.Ad</td>
-                            <td data-label="Mevcut" class="text-end fw-semibold">@u.MevcutMiktar</td>
-                            <td data-label="Kritik Seviye" class="text-end text-muted">@u.KritikStokSeviyesi</td>
-                            <td data-label="Durum" class="text-center">
-                                @if (u.KritikMi)
+                            <td data-label="Toplam Stok" class="text-end fw-semibold">@u.MevcutMiktar</td>
+                            <td data-label="Depo Durumu" class="text-center">
+                                @if (urunKritik)
                                 {
-                                    <span class="badge text-bg-danger">Kritik</span>
+                                    <span class="badge text-bg-danger">@kritikDepolar.Count Depoda Kritik</span>
                                 }
                                 else
                                 {
@@ -122,14 +131,24 @@ else
                             </td>
                             <td data-label="İşlemler" class="text-end text-nowrap">
                                 <a asp-page="Detay" asp-route-id="@u.Id" class="btn btn-sm btn-outline-secondary">Detay</a>
-                                <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Giris" asp-route-urunId="@u.Id" asp-route-depoId="@varsayilanDepoId"
-                                   class="btn btn-sm btn-outline-success" title="Stok Girişi Yap">+</a>
-                                <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Cikis" asp-route-urunId="@u.Id" asp-route-depoId="@varsayilanDepoId"
-                                   class="btn btn-sm btn-outline-danger" title="Stok Çıkışı Yap">-</a>
                                 @if (yonetici)
                                 {
+                                    <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Giris" asp-route-urunId="@u.Id" asp-route-depoId="@varsayilanDepoId"
+                                       class="btn btn-sm btn-outline-success" title="Stok Girişi Yap">+</a>
+                                    <a asp-page="/StokHareketleri/Ekle" asp-route-tur="Cikis" asp-route-urunId="@u.Id" asp-route-depoId="@varsayilanDepoId"
+                                       class="btn btn-sm btn-outline-danger" title="Stok Çıkışı Yap">-</a>
                                     <a asp-page="Duzenle" asp-route-id="@u.Id" class="btn btn-sm btn-outline-primary">Düzenle</a>
                                     <a asp-page="Sil" asp-route-id="@u.Id" class="btn btn-sm btn-outline-danger">Sil</a>
+                                }
+                                else
+                                {
+                                    <a asp-page="/Satis/Yap" asp-route-urunId="@u.Id" asp-route-depoId="@varsayilanDepoId"
+                                       class="btn btn-sm btn-outline-success">Satış Yap</a>
+                                    @if (urunKritik)
+                                    {
+                                        <a asp-page="/StokTalepleri/Olustur" asp-route-urunId="@u.Id" asp-route-depoId="@kritikDepolar.First().DepoId"
+                                           class="btn btn-sm btn-danger">Bildir</a>
+                                    }
                                 }
                             </td>
                         </tr>
