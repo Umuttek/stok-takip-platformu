@@ -9,6 +9,11 @@ class StokHareketi {
   final int miktar;
   final DateTime tarih;
   final String kullaniciAdSoyad;
+  final String? hareketKategorisi;
+  final String? aciklama;
+  final bool depoKritikMi;
+  final int? kalanDepoMiktari;
+  final int? depoKritikSeviyesi;
 
   const StokHareketi({
     required this.id,
@@ -21,9 +26,30 @@ class StokHareketi {
     required this.miktar,
     required this.tarih,
     required this.kullaniciAdSoyad,
+    this.hareketKategorisi,
+    this.aciklama,
+    this.depoKritikMi = false,
+    this.kalanDepoMiktari,
+    this.depoKritikSeviyesi,
   });
 
   bool get girisMi => hareketTuru == 'Giris';
+  bool get transferMi => hareketKategorisi == 'Transfer';
+  bool get disTicaretMi => hareketKategorisi == 'DisTicaret';
+  bool get satisMi => hareketKategorisi == 'Satis';
+
+  String? get kategoriEtiketi {
+    switch (hareketKategorisi) {
+      case 'Transfer':
+        return 'Transfer';
+      case 'DisTicaret':
+        return 'Dış Ticaret';
+      case 'Satis':
+        return 'Satış';
+      default:
+        return null;
+    }
+  }
 
   factory StokHareketi.fromJson(Map<String, dynamic> json) => StokHareketi(
         id: (json['id'] as num).toInt(),
@@ -37,6 +63,10 @@ class StokHareketi {
         tarih: DateTime.tryParse(json['tarih'] as String? ?? '')?.toLocal() ??
             DateTime.now(),
         kullaniciAdSoyad: (json['kullaniciAdSoyad'] ?? '') as String,
+        hareketKategorisi: json['hareketKategorisi'] as String?,
+        aciklama: json['aciklama'] as String?,
+        depoKritikMi: (json['depoKritikMi'] as bool?) ?? false,
+        kalanDepoMiktari: (json['kalanDepoMiktari'] as num?)?.toInt(),
+        depoKritikSeviyesi: (json['depoKritikSeviyesi'] as num?)?.toInt(),
       );
 }
-

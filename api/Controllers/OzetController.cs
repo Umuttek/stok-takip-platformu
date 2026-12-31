@@ -14,21 +14,34 @@ public class OzetController : ControllerBase
 
     public OzetController(AppDbContext db) => _db = db;
 
-    /// <summary>Ana sayfa istatistikleri. Kritik stok: mevcut miktar, kritik seviyeye eşit veya altında.</summary>
+    /// <summary>Ana sayfa istatistikleri (web projesiyle uyumlu depo bazlı kritik stok ve bekleyen talepler).</summary>
     [HttpGet]
     public async Task<IActionResult> Getir()
     {
+        var kategoriSayisi = await _db.Kategoriler.CountAsync();
         var urunCesidi = await _db.Urunler.CountAsync();
         var toplamStok = await _db.Urunler.SumAsync(u => (long?)u.MevcutMiktar) ?? 0;
-        var kritikSayisi = await _db.Urunler
-            .CountAsync(u => u.MevcutMiktar <= u.KritikStokSeviyesi);
+
+        var kritikKayitlar = await KritikStokYardimcisi.KritikDepoKayitlariniGetirAsync(_db);
+        var kritikSayisi = kritikKayitlar.Select(k => k.Urun.Id).Distinct().Count();
+
+        var bekleyenKayitTalebiSayisi = 0;
+        var bekleyenStokTalebiSayisi = 0;
+
+        if (User.IsInRole("Yonetici"))
+        {
+            bekleyenKayitTalebiSayisi = await _db.KayitTalepleri.CountAsync(t => t.Durum == "Beklemede");
+            bekleyenStokTalebiSayisi = await _db.StokIstekleri.CountAsync(t => t.Durum == "Beklemede");
+        }
 
         return Ok(new
         {
+            kategoriSayisi,
             urunCesidi,
             toplamStok,
-            kritikStokUrunSayisi = kritikSayisi
+            kritikStokUrunSayisi = kritikSayisi,
+            bekleyenKayitTalebiSayisi,
+            bekleyenStokTalebiSayisi
         });
     }
 }
-

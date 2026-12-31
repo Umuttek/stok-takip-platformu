@@ -48,20 +48,10 @@ public class UrunlerController : ControllerBase
         }
 
         var urunler = await sorgu.OrderBy(u => u.Ad).ToListAsync();
-        var urunIdleri = urunler.Select(u => u.Id).ToList();
-
-        var tumDepolar = await _db.Depolar
-            .AsNoTracking()
-            .OrderBy(d => d.Ad)
-            .ToListAsync();
-
-        var hareketler = await _db.StokHareketleri
-            .AsNoTracking()
-            .Where(h => urunIdleri.Contains(h.UrunId))
-            .ToListAsync();
+        var durumlar = await KritikStokYardimcisi.TumUrunDepoDurumlariniGetirAsync(_db, urunler);
 
         var cevap = urunler
-            .Select(u => UrunCevabiOlustur(u, tumDepolar, hareketler))
+            .Select(u => UrunCevabiOlustur(u, durumlar.GetValueOrDefault(u.Id, new List<KritikStokYardimcisi.DepoStokDurumu>())))
             .ToList();
         return Ok(cevap);
     }
@@ -71,24 +61,14 @@ public class UrunlerController : ControllerBase
         var urunler = await _db.Urunler
             .AsNoTracking()
             .Include(u => u.Kategori)
-            .Where(u => u.MevcutMiktar <= u.KritikStokSeviyesi)
             .OrderBy(u => u.MevcutMiktar)
             .ToListAsync();
 
-        var urunIdleri = urunler.Select(u => u.Id).ToList();
-
-        var tumDepolar = await _db.Depolar
-            .AsNoTracking()
-            .OrderBy(d => d.Ad)
-            .ToListAsync();
-
-        var hareketler = await _db.StokHareketleri
-            .AsNoTracking()
-            .Where(h => urunIdleri.Contains(h.UrunId))
-            .ToListAsync();
+        var durumlar = await KritikStokYardimcisi.TumUrunDepoDurumlariniGetirAsync(_db, urunler);
 
         var cevap = urunler
-            .Select(u => UrunCevabiOlustur(u, tumDepolar, hareketler))
+            .Select(u => UrunCevabiOlustur(u, durumlar.GetValueOrDefault(u.Id, new List<KritikStokYardimcisi.DepoStokDurumu>())))
+            .Where(u => u.KritikMi)
             .ToList();
 
         return Ok(cevap);
@@ -104,17 +84,9 @@ public class UrunlerController : ControllerBase
         if (urun == null)
             return NotFound(new { mesaj = "Ürün bulunamadı." });
 
-        var tumDepolar = await _db.Depolar
-            .AsNoTracking()
-            .OrderBy(d => d.Ad)
-            .ToListAsync();
+        var durumlar = await KritikStokYardimcisi.UrunDepoDurumlariniGetirAsync(_db, urun);
 
-        var hareketler = await _db.StokHareketleri
-            .AsNoTracking()
-            .Where(h => h.UrunId == id)
-            .ToListAsync();
-
-        return Ok(UrunCevabiOlustur(urun, tumDepolar, hareketler));
+        return Ok(UrunCevabiOlustur(urun, durumlar));
     }
 
     [HttpPost]
@@ -151,7 +123,7 @@ public class UrunlerController : ControllerBase
             await FotografKaydetAsync(urun.Id, istek.FotografBase64);
         }
 
-        // Eklenen ürün stoğunu seçilen depoya zimmetle
+        // Eklenen ürün stoğunu seçilen depoya zimmetle ve o depo için kritik stok eşiğini kaydet
         var hareket = new StokHareketi
         {
             UrunId = urun.Id,
@@ -162,15 +134,21 @@ public class UrunlerController : ControllerBase
             KullaniciId = User.FindFirstValue(ClaimTypes.NameIdentifier)
         };
         _db.StokHareketleri.Add(hareket);
+        _db.UrunDepoKritikleri.Add(new UrunDepoKritik
+        {
+            UrunId = urun.Id,
+            DepoId = depo.Id,
+            KritikStokSeviyesi = istek.KritikStokSeviyesi
+        });
         await _db.SaveChangesAsync();
 
-        var tumDepolar = await _db.Depolar.AsNoTracking().OrderBy(d => d.Ad).ToListAsync();
         urun.Kategori = kategori;
+        var durumlar = await KritikStokYardimcisi.UrunDepoDurumlariniGetirAsync(_db, urun);
 
         return CreatedAtAction(
             nameof(Getir),
             new { id = urun.Id },
-            UrunCevabiOlustur(urun, tumDepolar, new List<StokHareketi> { hareket }));
+            UrunCevabiOlustur(urun, durumlar));
     }
     [HttpPut("{id:int}")]
     [Authorize(Roles = "Yonetici")]
@@ -189,6 +167,33 @@ public class UrunlerController : ControllerBase
         urun.KategoriId = istek.KategoriId;
         urun.KritikStokSeviyesi = istek.KritikStokSeviyesi;
 
+        // Depo bazlı kritik stok seviyelerini kaydet (web Duzenle ile birebir uyumlu)
+        if (istek.DepoKritikleri != null && istek.DepoKritikleri.Count > 0)
+        {
+            var mevcutlar = await _db.UrunDepoKritikleri
+                .Where(k => k.UrunId == id)
+                .ToListAsync();
+            var mevcutMap = mevcutlar.ToDictionary(k => k.DepoId);
+
+            foreach (var girdi in istek.DepoKritikleri)
+            {
+                var deger = Math.Clamp(girdi.KritikStokSeviyesi, 0, 1_000_000);
+                if (mevcutMap.TryGetValue(girdi.DepoId, out var satir))
+                {
+                    satir.KritikStokSeviyesi = deger;
+                }
+                else
+                {
+                    _db.UrunDepoKritikleri.Add(new UrunDepoKritik
+                    {
+                        UrunId = id,
+                        DepoId = girdi.DepoId,
+                        KritikStokSeviyesi = deger
+                    });
+                }
+            }
+        }
+
         await _db.SaveChangesAsync();
 
         if (istek.FotografiKaldir)
@@ -200,14 +205,45 @@ public class UrunlerController : ControllerBase
             await FotografKaydetAsync(id, istek.FotografBase64);
         }
 
-        var tumDepolar = await _db.Depolar.AsNoTracking().OrderBy(d => d.Ad).ToListAsync();
-        var hareketler = await _db.StokHareketleri
-            .AsNoTracking()
-            .Where(h => h.UrunId == id)
-            .ToListAsync();
-
         urun.Kategori = kategori;
-        return Ok(UrunCevabiOlustur(urun, tumDepolar, hareketler));
+        var durumlar = await KritikStokYardimcisi.UrunDepoDurumlariniGetirAsync(_db, urun);
+        return Ok(UrunCevabiOlustur(urun, durumlar));
+    }
+
+    [HttpPut("{id:int}/depo-kritik")]
+    [Authorize(Roles = "Yonetici")]
+    public async Task<ActionResult<UrunCevabi>> DepoKritikGuncelle(int id, DepoKritikGuncelleDto istek)
+    {
+        var urun = await _db.Urunler
+            .Include(u => u.Kategori)
+            .FirstOrDefaultAsync(u => u.Id == id);
+        if (urun == null)
+            return NotFound(new { mesaj = "Ürün bulunamadı." });
+
+        var depo = await _db.Depolar.FindAsync(istek.DepoId);
+        if (depo == null)
+            return NotFound(new { mesaj = "Depo bulunamadı." });
+
+        var mevcut = await _db.UrunDepoKritikleri
+            .FirstOrDefaultAsync(k => k.UrunId == id && k.DepoId == istek.DepoId);
+
+        if (mevcut == null)
+        {
+            _db.UrunDepoKritikleri.Add(new UrunDepoKritik
+            {
+                UrunId = id,
+                DepoId = istek.DepoId,
+                KritikStokSeviyesi = istek.KritikStokSeviyesi
+            });
+        }
+        else
+        {
+            mevcut.KritikStokSeviyesi = istek.KritikStokSeviyesi;
+        }
+
+        await _db.SaveChangesAsync();
+        var durumlar = await KritikStokYardimcisi.UrunDepoDurumlariniGetirAsync(_db, urun);
+        return Ok(UrunCevabiOlustur(urun, durumlar));
     }
     [HttpDelete("{id:int}")]
     [Authorize(Roles = "Yonetici")]
@@ -227,8 +263,12 @@ public class UrunlerController : ControllerBase
         var talepler = await _db.StokIstekleri
             .Where(t => t.UrunId == id)
             .ToListAsync();
+        var depoKritikleri = await _db.UrunDepoKritikleri
+            .Where(k => k.UrunId == id)
+            .ToListAsync();
         _db.StokHareketleri.RemoveRange(hareketler);
         _db.StokIstekleri.RemoveRange(talepler);
+        _db.UrunDepoKritikleri.RemoveRange(depoKritikleri);
         _db.Urunler.Remove(urun);
         await _db.SaveChangesAsync();
         FotografSil(id);
@@ -261,30 +301,22 @@ public class UrunlerController : ControllerBase
 
     private UrunCevabi UrunCevabiOlustur(
         Urun u,
-        List<Depo> tumDepolar,
-        List<StokHareketi> hareketler)
+        List<KritikStokYardimcisi.DepoStokDurumu> durumlar)
     {
-        var urunHareketleri = hareketler.Where(h => h.UrunId == u.Id).ToList();
-
-        // Tüm depoları listele (stoğu 0 olsa bile) ve stok sayısına göre azalan sırala
-        var depoStoklari = tumDepolar
-            .Select(d =>
+        var depoStoklari = durumlar
+            .Select(d => new UrunDepoStokDto
             {
-                var miktar = urunHareketleri
-                    .Where(h => h.DepoId == d.Id)
-                    .Sum(x => x.HareketTuru == "Cikis" ? -x.Miktar : x.Miktar);
-
-                return new UrunDepoStokDto
-                {
-                    DepoId = d.Id,
-                    DepoAdi = d.Ad,
-                    DepoKonum = d.Konum,
-                    Miktar = Math.Max(0, miktar)
-                };
+                DepoId = d.DepoId,
+                DepoAdi = d.DepoAdi,
+                DepoKonum = d.DepoKonum,
+                Miktar = d.MevcutMiktar,
+                KritikSeviye = d.KritikSeviye,
+                KritikMi = d.KritikMi,
+                IhtiyacFazlasi = d.IhtiyacFazlasi
             })
-            .OrderByDescending(x => x.Miktar)
-            .ThenBy(x => x.DepoAdi)
             .ToList();
+
+        var kritikMi = depoStoklari.Any(d => d.KritikMi);
 
         return new UrunCevabi
         {
@@ -296,7 +328,7 @@ public class UrunlerController : ControllerBase
             KritikStokSeviyesi = u.KritikStokSeviyesi,
             KategoriId = u.KategoriId,
             KategoriAdi = u.Kategori != null ? u.Kategori.Ad : "",
-            KritikMi = u.MevcutMiktar <= u.KritikStokSeviyesi,
+            KritikMi = kritikMi,
             FotografBase64 = FotografOku(u.Id),
             DepoStoklari = depoStoklari
         };

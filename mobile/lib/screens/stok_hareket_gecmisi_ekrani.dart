@@ -15,11 +15,18 @@ class StokHareketGecmisiEkrani extends StatefulWidget {
 class _StokHareketGecmisiEkraniState extends State<StokHareketGecmisiEkrani> {
   final _servis = StokHareketServisi();
   List<StokHareketi> _hareketler = [];
+  String? _kategoriFiltre;
   bool _yukleniyor = true;
   String? _hata;
 
   bool get _yoneticiMi =>
       AuthService.instance.aktifOturum?.yoneticiMi ?? false;
+
+  List<StokHareketi> get _gorunenHareketler => _kategoriFiltre == null
+      ? _hareketler
+      : _hareketler
+          .where((h) => h.hareketKategorisi == _kategoriFiltre)
+          .toList();
 
   @override
   void initState() {
@@ -125,7 +132,38 @@ class _StokHareketGecmisiEkraniState extends State<StokHareketGecmisiEkrani> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Stok Hareketleri')),
-      body: _icerik(),
+      body: Column(
+        children: [
+          _filtreCubugu(),
+          Expanded(child: _icerik()),
+        ],
+      ),
+    );
+  }
+
+  Widget _filtreCubugu() {
+    const secenekler = [
+      (deger: null, etiket: 'Tümü'),
+      (deger: 'DisTicaret', etiket: 'Dış Ticaret'),
+      (deger: 'Transfer', etiket: 'Transfer'),
+      (deger: 'Satis', etiket: 'Satış'),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+      child: Row(
+        children: [
+          for (var i = 0; i < secenekler.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            ChoiceChip(
+              label: Text(secenekler[i].etiket),
+              selected: _kategoriFiltre == secenekler[i].deger,
+              onSelected: (_) =>
+                  setState(() => _kategoriFiltre = secenekler[i].deger),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -156,17 +194,18 @@ class _StokHareketGecmisiEkraniState extends State<StokHareketGecmisiEkrani> {
       );
     }
 
-    if (_hareketler.isEmpty) {
-      return const Center(child: Text('Henüz stok hareketi yok.'));
+    final liste = _gorunenHareketler;
+    if (liste.isEmpty) {
+      return const Center(child: Text('Gösterilecek stok hareketi yok.'));
     }
 
     return RefreshIndicator(
       onRefresh: _yukle,
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        itemCount: _hareketler.length,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        itemCount: liste.length,
         separatorBuilder: (context, index) => const SizedBox(height: 8),
-        itemBuilder: (context, index) => _hareketKarti(_hareketler[index]),
+        itemBuilder: (context, index) => _hareketKarti(liste[index]),
       ),
     );
   }
@@ -174,26 +213,44 @@ class _StokHareketGecmisiEkraniState extends State<StokHareketGecmisiEkrani> {
   Widget _hareketKarti(StokHareketi h) {
     final renk =
         h.girisMi ? const Color(0xFF0D9488) : const Color(0xFFE11D48);
-    final kullaniciVar = h.kullaniciAdSoyad.isNotEmpty;
+    final detaySatiri = [
+      if ((h.aciklama ?? '').isNotEmpty) h.aciklama!,
+      if (h.kullaniciAdSoyad.isNotEmpty) h.kullaniciAdSoyad,
+    ].join(' • ');
 
     return Card(
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: renk.withValues(alpha: 0.12),
           child: Icon(
-            h.girisMi ? Icons.south_west_rounded : Icons.north_east_rounded,
+            h.transferMi
+                ? Icons.compare_arrows_rounded
+                : (h.girisMi
+                    ? Icons.south_west_rounded
+                    : Icons.north_east_rounded),
             color: renk,
           ),
         ),
-        title: Text(
-          h.urunAdi,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                h.urunAdi,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (h.kategoriEtiketi != null) ...[
+              const SizedBox(width: 6),
+              _kategoriRozeti(h),
+            ],
+          ],
         ),
         subtitle: Text(
           '${h.depoAdi} • ${_tarihMetni(h.tarih)}'
-          '${kullaniciVar ? '\n${h.kullaniciAdSoyad}' : ''}',
+          '${detaySatiri.isNotEmpty ? '\n$detaySatiri' : ''}',
         ),
-        isThreeLine: kullaniciVar,
+        isThreeLine: detaySatiri.isNotEmpty,
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -221,6 +278,27 @@ class _StokHareketGecmisiEkraniState extends State<StokHareketGecmisiEkrani> {
               ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _kategoriRozeti(StokHareketi h) {
+    final renk = switch (h.hareketKategorisi) {
+      'Transfer' => const Color(0xFF0EA5E9),
+      'DisTicaret' => const Color(0xFF4F46E5),
+      'Satis' => const Color(0xFFF59E0B),
+      _ => Colors.grey,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: renk.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        h.kategoriEtiketi!,
+        style:
+            TextStyle(color: renk, fontSize: 11, fontWeight: FontWeight.w700),
       ),
     );
   }

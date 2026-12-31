@@ -3,6 +3,7 @@ import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../tema/uygulama_tema.dart';
 import 'ana_ekran.dart';
+import 'kayit_talebi_ekrani.dart';
 
 class GirisEkrani extends StatefulWidget {
   const GirisEkrani({super.key});
@@ -202,6 +203,38 @@ class _GirisEkraniState extends State<GirisEkrani> {
                                             color: UygulamaTema.anaRenk),
                                       )
                                     : const Text('Giriş Yap'),
+                              ),
+                              const SizedBox(height: 14),
+                              const Divider(height: 1),
+                              const SizedBox(height: 10),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    'Hesabınız yok mu?',
+                                    style: TextStyle(
+                                      color: Colors.grey.shade600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: _yukleniyor
+                                        ? null
+                                        : () {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    const KayitTalebiEkrani(),
+                                              ),
+                                            );
+                                          },
+                                    child: const Text(
+                                      'Kayıt Talebi Gönder',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),

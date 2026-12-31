@@ -23,6 +23,9 @@ public class UrunDepoStokDto
     public string DepoAdi { get; set; } = string.Empty;
     public string? DepoKonum { get; set; }
     public int Miktar { get; set; }
+    public int KritikSeviye { get; set; }
+    public bool KritikMi { get; set; }
+    public int IhtiyacFazlasi { get; set; }
 }
 
 public class UrunEkleIstegi
@@ -49,6 +52,15 @@ public class UrunEkleIstegi
     public string? FotografBase64 { get; set; }
 }
 
+public class DepoKritikGuncelleDto
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir depo seçin.")]
+    public int DepoId { get; set; }
+
+    [Range(0, 1_000_000, ErrorMessage = "Kritik stok seviyesi 0 ile 1.000.000 arasında olmalıdır.")]
+    public int KritikStokSeviyesi { get; set; }
+}
+
 public class UrunGuncelleIstegi
 {
     [Required(ErrorMessage = "Ürün adı zorunludur.")]
@@ -66,4 +78,7 @@ public class UrunGuncelleIstegi
 
     public string? FotografBase64 { get; set; }
     public bool FotografiKaldir { get; set; }
+
+    /// <summary>Depo bazlı kritik stok seviyeleri (web Düzenle sayfasıyla birebir uyumlu).</summary>
+    public List<DepoKritikGuncelleDto>? DepoKritikleri { get; set; }
 }

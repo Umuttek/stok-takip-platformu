@@ -3,12 +3,18 @@ class UrunDepoStok {
   final String depoAdi;
   final String? depoKonum;
   final int miktar;
+  final int kritikSeviye;
+  final bool kritikMi;
+  final int ihtiyacFazlasi;
 
   const UrunDepoStok({
     required this.depoId,
     required this.depoAdi,
     this.depoKonum,
     required this.miktar,
+    this.kritikSeviye = 0,
+    this.kritikMi = false,
+    this.ihtiyacFazlasi = 0,
   });
 
   factory UrunDepoStok.fromJson(Map<String, dynamic> json) => UrunDepoStok(
@@ -16,6 +22,9 @@ class UrunDepoStok {
         depoAdi: (json['depoAdi'] ?? '') as String,
         depoKonum: json['depoKonum'] as String?,
         miktar: (json['miktar'] as num).toInt(),
+        kritikSeviye: (json['kritikSeviye'] as num?)?.toInt() ?? 0,
+        kritikMi: (json['kritikMi'] as bool?) ?? false,
+        ihtiyacFazlasi: (json['ihtiyacFazlasi'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -28,6 +37,7 @@ class Urun {
   final int kritikStokSeviyesi;
   final int kategoriId;
   final String kategoriAdi;
+  final bool? apiKritikMi;
   final String? fotografBase64;
   final List<UrunDepoStok> depoStoklari;
 
@@ -40,6 +50,7 @@ class Urun {
     required this.kritikStokSeviyesi,
     required this.kategoriId,
     this.kategoriAdi = '',
+    this.apiKritikMi,
     this.fotografBase64,
     this.depoStoklari = const [],
   });
@@ -57,6 +68,7 @@ class Urun {
       kritikStokSeviyesi: (json['kritikStokSeviyesi'] as num).toInt(),
       kategoriId: (json['kategoriId'] as num).toInt(),
       kategoriAdi: json['kategoriAdi'] as String? ?? '',
+      apiKritikMi: json['kritikMi'] as bool?,
       fotografBase64: json['fotografBase64'] as String?,
       depoStoklari: depolar,
     );
@@ -75,7 +87,14 @@ class Urun {
     };
   }
 
-  bool get kritikSeviyede => mevcutMiktar <= kritikStokSeviyesi;
+  List<UrunDepoStok> get kritikDepolar =>
+      depoStoklari.where((d) => d.kritikMi).toList();
+
+  bool get kritikSeviyede =>
+      apiKritikMi ??
+      (kritikDepolar.isNotEmpty ||
+          (kritikStokSeviyesi > 0 && mevcutMiktar < kritikStokSeviyesi));
+
   bool get fotografiVar =>
       fotografBase64 != null && fotografBase64!.trim().isNotEmpty;
 }

@@ -11,12 +11,14 @@ class StokHareketEkrani extends StatefulWidget {
   final int? baslangicUrunId;
   final int? baslangicDepoId;
   final String baslangicTuru;
+  final String baslangicKategorisi;
 
   const StokHareketEkrani({
     super.key,
     this.baslangicUrunId,
     this.baslangicDepoId,
     this.baslangicTuru = 'Giris',
+    this.baslangicKategorisi = 'DisTicaret',
   });
 
   @override
@@ -35,17 +37,23 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
   List<StokHareketi> _hareketler = [];
 
   late String _hareketTuru;
+  late String _girisKategorisi;
   int? _seciliUrunId;
   int? _seciliDepoId;
+  int? _kaynakDepoId;
 
   bool _yukleniyor = true;
   bool _kaydediliyor = false;
   String? _hata;
 
+  bool get _transferMi =>
+      _hareketTuru == 'Giris' && _girisKategorisi == 'Transfer';
+
   @override
   void initState() {
     super.initState();
     _hareketTuru = widget.baslangicTuru;
+    _girisKategorisi = widget.baslangicKategorisi;
     _seciliUrunId = widget.baslangicUrunId;
     _seciliDepoId = widget.baslangicDepoId;
     _verileriYukle();
@@ -84,6 +92,14 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
         if (_seciliDepoId == null && depolar.isNotEmpty) {
           _seciliDepoId = depolar.first.id;
         }
+        if (_kaynakDepoId == null && depolar.isNotEmpty) {
+          final farkliDepo =
+              depolar.where((d) => d.id != _seciliDepoId).firstOrNull;
+          _kaynakDepoId = farkliDepo?.id ?? depolar.first.id;
+        }
+        if (depolar.length < 2 && _girisKategorisi == 'Transfer') {
+          _girisKategorisi = 'DisTicaret';
+        }
         _yukleniyor = false;
       });
     } on ApiException catch (e) {
@@ -95,15 +111,17 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
     }
   }
 
-  int get _seciliDepodakiMevcutStok {
-    if (_seciliUrunId == null || _seciliDepoId == null) return 0;
+  int _depodakiStok(int? depoId) {
+    if (_seciliUrunId == null || depoId == null) return 0;
     final urun = _urunler.where((u) => u.id == _seciliUrunId).firstOrNull;
     if (urun == null) return 0;
-    final depoStok = urun.depoStoklari
-        .where((d) => d.depoId == _seciliDepoId)
-        .firstOrNull;
+    final depoStok =
+        urun.depoStoklari.where((d) => d.depoId == depoId).firstOrNull;
     return depoStok?.miktar ?? 0;
   }
+
+  int get _seciliDepodakiMevcutStok => _depodakiStok(_seciliDepoId);
+  int get _kaynakDepodakiMevcutStok => _depodakiStok(_kaynakDepoId);
 
   Future<void> _islemiKaydet() async {
     if (_kaydediliyor) return;
@@ -111,6 +129,18 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
     if (_seciliDepoId == null || _seciliUrunId == null) {
       setState(() => _hata = 'Lütfen depo ve ürün seçin.');
       return;
+    }
+
+    if (_transferMi) {
+      if (_kaynakDepoId == null) {
+        setState(() => _hata = 'Lütfen ürünün alınacağı kaynak depoyu seçin.');
+        return;
+      }
+      if (_kaynakDepoId == _seciliDepoId) {
+        setState(() =>
+            _hata = 'Ürünün alınacağı depo ile verileceği depo aynı olamaz.');
+        return;
+      }
     }
 
     final miktar = int.parse(_miktarCtrl.text.trim());
@@ -125,17 +155,16 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
         depoId: _seciliDepoId!,
         hareketTuru: _hareketTuru,
         miktar: miktar,
+        hareketKategorisi: _hareketTuru == 'Giris' ? _girisKategorisi : null,
+        kaynakDepoId: _transferMi ? _kaynakDepoId : null,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _hareketTuru == 'Giris'
-                ? '$miktar adet stok seçilen depoya eklendi.'
-                : '$miktar adet stok seçilen depodan düşüldü.',
-          ),
-        ),
-      );
+      final mesaj = _transferMi
+          ? '$miktar adet depolar arası transfer kaydedildi.'
+          : (_hareketTuru == 'Giris'
+              ? '$miktar adet dış ticaretten stok girişi kaydedildi.'
+              : '$miktar adet stok seçilen depodan düşüldü.');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mesaj)));
       setState(() => _kaydediliyor = false);
       await _verileriYukle();
     } on ApiException catch (e) {
@@ -158,8 +187,11 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
   @override
   Widget build(BuildContext context) {
     final girisMi = _hareketTuru == 'Giris';
-    final vurguRenk =
-        girisMi ? const Color(0xFF0D9488) : const Color(0xFFE11D48);
+    final transferMi = _transferMi;
+    final transferMumkun = _depolar.length >= 2;
+    final vurguRenk = transferMi
+        ? const Color(0xFF0EA5E9)
+        : (girisMi ? const Color(0xFF0D9488) : const Color(0xFFE11D48));
 
     return Scaffold(
       appBar: AppBar(title: const Text('Stok Giriş / Çıkış')),
@@ -188,7 +220,7 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
                                 ButtonSegment(
                                   value: 'Cikis',
                                   icon: Icon(Icons.remove_circle_outline),
-                                  label: Text('Stok Çıkışı / Satış (-)'),
+                                  label: Text('Stok Çıkışı (-)'),
                                 ),
                               ],
                               selected: {_hareketTuru},
@@ -199,33 +231,69 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
                                 });
                               },
                             ),
+                            if (girisMi) ...[
+                              const SizedBox(height: 14),
+                              Text(
+                                'Stok Giriş Kategorisi',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.grey.shade700,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              SegmentedButton<String>(
+                                segments: [
+                                  const ButtonSegment(
+                                    value: 'DisTicaret',
+                                    icon: Icon(Icons.local_shipping_outlined),
+                                    label: Text('Dış Ticaret'),
+                                  ),
+                                  ButtonSegment(
+                                    value: 'Transfer',
+                                    icon: const Icon(
+                                        Icons.compare_arrows_rounded),
+                                    label: const Text('Depo Transferi'),
+                                    enabled: transferMumkun,
+                                  ),
+                                ],
+                                selected: {_girisKategorisi},
+                                onSelectionChanged: (secim) {
+                                  setState(() {
+                                    _girisKategorisi = secim.first;
+                                    _hata = null;
+                                    if (_transferMi &&
+                                        _kaynakDepoId == _seciliDepoId) {
+                                      final diger = _depolar
+                                          .where((d) => d.id != _seciliDepoId)
+                                          .firstOrNull;
+                                      if (diger != null) {
+                                        _kaynakDepoId = diger.id;
+                                      }
+                                    }
+                                  });
+                                },
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                transferMi
+                                    ? 'Bir depodan diğerine aktarım yapılır; toplam şirket stoğu değişmez.'
+                                    : (transferMumkun
+                                        ? 'Dış ticaretten/tedarikçiden alım yapılır; toplam stok artar.'
+                                        : 'Depolar arası transfer için en az 2 depo tanımlı olmalıdır.'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey.shade600,
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 16),
                             DropdownButtonFormField<int>(
-                              value: _depolar
-                                      .any((d) => d.id == _seciliDepoId)
-                                  ? _seciliDepoId
-                                  : null,
-                              decoration: const InputDecoration(
-                                labelText: 'İşlem Yapılacak Depo *',
-                                prefixIcon: Icon(Icons.warehouse_outlined),
-                              ),
-                              items: _depolar
-                                  .map(
-                                    (d) => DropdownMenuItem<int>(
-                                      value: d.id,
-                                      child: Text(d.ad),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (v) =>
-                                  setState(() => _seciliDepoId = v),
-                            ),
-                            const SizedBox(height: 14),
-                            DropdownButtonFormField<int>(
-                              value: _urunler
-                                      .any((u) => u.id == _seciliUrunId)
-                                  ? _seciliUrunId
-                                  : null,
+                              key: ValueKey('hareket_urun_$_seciliUrunId'),
+                              initialValue:
+                                  _urunler.any((u) => u.id == _seciliUrunId)
+                                      ? _seciliUrunId
+                                      : null,
                               isExpanded: true,
                               decoration: const InputDecoration(
                                 labelText: 'Ürün *',
@@ -245,6 +313,66 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
                               onChanged: (v) =>
                                   setState(() => _seciliUrunId = v),
                             ),
+                            if (transferMi) ...[
+                              const SizedBox(height: 14),
+                              DropdownButtonFormField<int>(
+                                key: ValueKey(
+                                    'hareket_kaynak_${_kaynakDepoId}_$_seciliUrunId'),
+                                initialValue: _depolar
+                                        .any((d) => d.id == _kaynakDepoId)
+                                    ? _kaynakDepoId
+                                    : null,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Ürünün Alınacağı Depo (Kaynak) *',
+                                  prefixIcon: Icon(Icons.outbox_outlined),
+                                ),
+                                items: _depolar
+                                    .map(
+                                      (d) => DropdownMenuItem<int>(
+                                        value: d.id,
+                                        child: Text(
+                                          '${d.ad} (${_depodakiStok(d.id)} adet)',
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (v) =>
+                                    setState(() => _kaynakDepoId = v),
+                              ),
+                            ],
+                            const SizedBox(height: 14),
+                            DropdownButtonFormField<int>(
+                              key: ValueKey(
+                                  'hareket_hedef_${_seciliDepoId}_$_seciliUrunId'),
+                              initialValue:
+                                  _depolar.any((d) => d.id == _seciliDepoId)
+                                      ? _seciliDepoId
+                                      : null,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                labelText: transferMi
+                                    ? 'Ürünün Verileceği Depo (Hedef) *'
+                                    : 'İşlem Yapılacak Depo *',
+                                prefixIcon: Icon(transferMi
+                                    ? Icons.move_to_inbox_outlined
+                                    : Icons.warehouse_outlined),
+                              ),
+                              items: _depolar
+                                  .map(
+                                    (d) => DropdownMenuItem<int>(
+                                      value: d.id,
+                                      child: Text(
+                                        '${d.ad} (${_depodakiStok(d.id)} adet)',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) =>
+                                  setState(() => _seciliDepoId = v),
+                            ),
                             if (_seciliDepoId != null &&
                                 _seciliUrunId != null) ...[
                               const SizedBox(height: 10),
@@ -262,7 +390,9 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
-                                        'Seçili depodaki mevcut stok: $_seciliDepodakiMevcutStok adet',
+                                        transferMi
+                                            ? 'Kaynak depoda: $_kaynakDepodakiMevcutStok adet  •  Hedef depoda: $_seciliDepodakiMevcutStok adet'
+                                            : 'Seçili depodaki mevcut stok: $_seciliDepodakiMevcutStok adet',
                                         style: TextStyle(
                                           color: vurguRenk,
                                           fontWeight: FontWeight.w700,
@@ -279,15 +409,21 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
                               controller: _miktarCtrl,
                               keyboardType: TextInputType.number,
                               decoration: InputDecoration(
-                                labelText: girisMi
-                                    ? 'Depoya Eklenecek Miktar *'
-                                    : 'Depodan Çıkarılacak Miktar *',
+                                labelText: transferMi
+                                    ? 'Transfer Edilecek Miktar *'
+                                    : (girisMi
+                                        ? 'Depoya Eklenecek Miktar *'
+                                        : 'Depodan Çıkarılacak Miktar *'),
                                 prefixIcon: const Icon(Icons.numbers_rounded),
                               ),
                               validator: (v) {
                                 final sayi = int.tryParse(v?.trim() ?? '');
                                 if (sayi == null || sayi < 1) {
                                   return 'En az 1 adet girmelisiniz.';
+                                }
+                                if (transferMi &&
+                                    sayi > _kaynakDepodakiMevcutStok) {
+                                  return 'Kaynak depoda yalnızca $_kaynakDepodakiMevcutStok adet stok var.';
                                 }
                                 if (!girisMi &&
                                     sayi > _seciliDepodakiMevcutStok) {
@@ -313,14 +449,18 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
                               ),
                               onPressed: _kaydediliyor ? null : _islemiKaydet,
                               icon: Icon(
-                                girisMi
-                                    ? Icons.download_rounded
-                                    : Icons.upload_rounded,
+                                transferMi
+                                    ? Icons.compare_arrows_rounded
+                                    : (girisMi
+                                        ? Icons.download_rounded
+                                        : Icons.upload_rounded),
                               ),
                               label: Text(
-                                girisMi
-                                    ? 'Depoya Stok Girişi Yap'
-                                    : 'Depodan Stok Çıkışı Yap',
+                                transferMi
+                                    ? 'Depolar Arası Transfer Yap'
+                                    : (girisMi
+                                        ? 'Dış Ticaretten Stok Girişi Yap'
+                                        : 'Depodan Stok Çıkışı Yap'),
                               ),
                             ),
                           ],
@@ -354,20 +494,34 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
                                     : const Color(0xFFE11D48))
                                 .withValues(alpha: 0.12),
                             child: Icon(
-                              h.girisMi
-                                  ? Icons.south_west_rounded
-                                  : Icons.north_east_rounded,
+                              h.transferMi
+                                  ? Icons.compare_arrows_rounded
+                                  : (h.girisMi
+                                      ? Icons.south_west_rounded
+                                      : Icons.north_east_rounded),
                               color: h.girisMi
                                   ? const Color(0xFF0D9488)
                                   : const Color(0xFFE11D48),
                             ),
                           ),
-                          title: Text(
-                            h.urunAdi,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          title: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  h.urunAdi,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              if (h.kategoriEtiketi != null) ...[
+                                const SizedBox(width: 6),
+                                _kategoriRozeti(h),
+                              ],
+                            ],
                           ),
                           subtitle: Text(
                             '${h.depoAdi} • ${_tarihFormatla(h.tarih)}'
+                            '${(h.aciklama ?? '').isNotEmpty ? '\n${h.aciklama}' : ''}'
                             '${h.kullaniciAdSoyad.isNotEmpty ? ' • ${h.kullaniciAdSoyad}' : ''}',
                           ),
                           trailing: Text(
@@ -389,5 +543,25 @@ class _StokHareketEkraniState extends State<StokHareketEkrani> {
             ),
     );
   }
-}
 
+  Widget _kategoriRozeti(StokHareketi h) {
+    final renk = switch (h.hareketKategorisi) {
+      'Transfer' => const Color(0xFF0EA5E9),
+      'DisTicaret' => const Color(0xFF4F46E5),
+      'Satis' => const Color(0xFFF59E0B),
+      _ => Colors.grey,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: renk.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        h.kategoriEtiketi!,
+        style:
+            TextStyle(color: renk, fontSize: 11, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+}

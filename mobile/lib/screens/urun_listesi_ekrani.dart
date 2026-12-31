@@ -10,7 +10,12 @@ import 'urun_detay_ekrani.dart';
 import 'urun_form_ekrani.dart';
 
 class UrunListesiEkrani extends StatefulWidget {
-  const UrunListesiEkrani({super.key});
+  final bool baslangicSadeceKritik;
+
+  const UrunListesiEkrani({
+    super.key,
+    this.baslangicSadeceKritik = false,
+  });
   @override
   State<UrunListesiEkrani> createState() => _UrunListesiEkraniState();
 }
@@ -41,6 +46,7 @@ class _UrunListesiEkraniState extends State<UrunListesiEkrani> {
   @override
   void initState() {
     super.initState();
+    _sadeceKritik = widget.baslangicSadeceKritik;
     _yukle();
     _kategorileriYukle();
   }
@@ -114,7 +120,7 @@ class _UrunListesiEkraniState extends State<UrunListesiEkrani> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Ürünler')),
+      appBar: AppBar(title: Text(_yoneticiMi ? 'Ürünler' : 'Stok Sorgula')),
       floatingActionButton: _yoneticiMi
           ? FloatingActionButton.extended(
               onPressed: _yeniUrunEkle,
@@ -241,6 +247,10 @@ class _UrunListesiEkraniState extends State<UrunListesiEkrani> {
     final depoBilgisi = stokluDepolar.isEmpty
         ? ''
         : ' • ${stokluDepolar.map((d) => d.depoAdi).join(', ')}';
+    final kritikDepolar = urun.kritikDepolar;
+    final kritikOzeti = kritikDepolar.isEmpty
+        ? ''
+        : '\nKritik: ${kritikDepolar.map((d) => '${d.depoAdi} (${d.miktar}/${d.kritikSeviye})').join(', ')}';
 
     return Card(
       child: ListTile(
@@ -256,7 +266,10 @@ class _UrunListesiEkraniState extends State<UrunListesiEkrani> {
           urun.ad,
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        subtitle: Text('${urun.urunKodu} • ${urun.kategoriAdi}$depoBilgisi'),
+        subtitle: Text(
+          '${urun.urunKodu} • ${urun.kategoriAdi}$depoBilgisi$kritikOzeti',
+        ),
+        isThreeLine: kritikDepolar.isNotEmpty,
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,

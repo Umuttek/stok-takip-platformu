@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
-import '../models/ozet_bilgi.dart';
 import '../models/oturum.dart';
+import '../models/ozet_bilgi.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import 'depolar_ekrani.dart';
 import 'giris_ekrani.dart';
 import 'kullanici_ekle_ekrani.dart';
+import 'satis_yap_ekrani.dart';
 import 'stok_hareket_ekrani.dart';
+import 'stok_hareket_gecmisi_ekrani.dart';
+import 'stok_talebi_olustur_ekrani.dart';
 import 'urun_form_ekrani.dart';
 import 'urun_listesi_ekrani.dart';
-import 'stok_hareket_gecmisi_ekrani.dart';
+import 'yonetici_talepler_ekrani.dart';
 
 class _Islem {
   final IconData ikon;
@@ -17,16 +20,31 @@ class _Islem {
   final String aciklama;
   final Color renk;
   final Widget Function()? ekran;
-  const _Islem(this.ikon, this.baslik, this.aciklama, this.renk, {this.ekran});
+  final int Function(OzetBilgi)? rozetSayisi;
+
+  const _Islem(
+    this.ikon,
+    this.baslik,
+    this.aciklama,
+    this.renk, {
+    this.ekran,
+    this.rozetSayisi,
+  });
 }
 
 Widget _kullaniciEkleEkrani() => const KullaniciEkleEkrani();
 Widget _urunListesiEkrani() => const UrunListesiEkrani();
+Widget _kritikUrunlerEkrani() =>
+    const UrunListesiEkrani(baslangicSadeceKritik: true);
 Widget _urunEkleEkrani() => const UrunFormEkrani();
 Widget _depolarEkrani() => const DepolarEkrani();
 Widget _stokHareketEkrani() => const StokHareketEkrani();
-Widget _satisYapEkrani() => const StokHareketEkrani(baslangicTuru: 'Cikis');
 Widget _stokHareketGecmisiEkrani() => const StokHareketGecmisiEkrani();
+Widget _yoneticiTaleplerEkrani() => const YoneticiTaleplerEkrani();
+Widget _bekleyenTaleplerEkrani() =>
+    const YoneticiTaleplerEkrani(baslangicDurum: 'Beklemede');
+Widget _satisYapEkrani() => const SatisYapEkrani();
+Widget _stokTalebiOlusturEkrani() => const StokTalebiOlusturEkrani();
 
 class _Istatistik {
   final IconData ikon;
@@ -34,31 +52,73 @@ class _Istatistik {
   final Color renk;
   final int Function(OzetBilgi) deger;
   final bool uyari;
-  const _Istatistik(this.ikon, this.baslik, this.renk, this.deger,
-      {this.uyari = false});
+  final String? aksiyonEtiketi;
+  final Widget Function()? aksiyonEkrani;
+  const _Istatistik(
+    this.ikon,
+    this.baslik,
+    this.renk,
+    this.deger, {
+    this.uyari = false,
+    this.aksiyonEtiketi,
+    this.aksiyonEkrani,
+  });
 }
 
+int _kategoriSayisi(OzetBilgi o) => o.kategoriSayisi;
 int _urunCesidi(OzetBilgi o) => o.urunCesidi;
 int _toplamStok(OzetBilgi o) => o.toplamStok;
 int _kritikSayisi(OzetBilgi o) => o.kritikStokUrunSayisi;
+int _bekleyenTalepSayisi(OzetBilgi o) => o.toplamBekleyenTalepSayisi;
 
 const _yoneticiIstatistikleri = [
   _Istatistik(Icons.category_rounded, 'Ürün Çeşidi', Color(0xFF4F46E5),
       _urunCesidi),
   _Istatistik(Icons.inventory_2_rounded, 'Stoktaki Ürün', Color(0xFF0D9488),
       _toplamStok),
-  _Istatistik(Icons.warning_amber_rounded, 'Kritik Stoktaki Ürün',
-      Color(0xFFF59E0B), _kritikSayisi,
-      uyari: true),
+  _Istatistik(
+    Icons.warning_amber_rounded,
+    'Kritik Stoktaki Ürün',
+    Color(0xFFF59E0B),
+    _kritikSayisi,
+    uyari: true,
+    aksiyonEtiketi: 'Görüntüle',
+    aksiyonEkrani: _kritikUrunlerEkrani,
+  ),
+  _Istatistik(
+    Icons.inbox_rounded,
+    'Bekleyen Talep',
+    Color(0xFFE11D48),
+    _bekleyenTalepSayisi,
+    uyari: true,
+    aksiyonEtiketi: 'İncele',
+    aksiyonEkrani: _bekleyenTaleplerEkrani,
+  ),
 ];
 
+/// Web uygulamasındaki Çalışan ana sayfası (web/Pages/Index.cshtml) ile birebir aynı 4 özet kart.
 const _calisanIstatistikleri = [
-  _Istatistik(Icons.warning_amber_rounded, 'Kritik Stoktaki Ürün',
-      Color(0xFFF59E0B), _kritikSayisi,
-      uyari: true),
+  _Istatistik(Icons.folder_outlined, 'Kategori Çeşidi', Color(0xFF0EA5E9),
+      _kategoriSayisi),
+  _Istatistik(Icons.category_rounded, 'Ürün Çeşidi', Color(0xFF4F46E5),
+      _urunCesidi),
+  _Istatistik(Icons.inventory_2_rounded, 'Stoktaki Ürün', Color(0xFF0D9488),
+      _toplamStok),
+  _Istatistik(
+    Icons.warning_amber_rounded,
+    'Kritik Stoktaki Ürün',
+    Color(0xFFE11D48),
+    _kritikSayisi,
+    uyari: true,
+    aksiyonEtiketi: 'Bildir',
+    aksiyonEkrani: _stokTalebiOlusturEkrani,
+  ),
 ];
 
 const _yoneticiIslemleri = [
+  _Islem(Icons.assignment_turned_in_rounded, 'Talepler',
+      'Stok talepleri ve yeni kayıt taleplerini yönet', Color(0xFFE11D48),
+      ekran: _yoneticiTaleplerEkrani, rozetSayisi: _bekleyenTalepSayisi),
   _Islem(Icons.inventory_2_rounded, 'Ürünler & Düzenleme',
       'Ürünleri listele, detay ve düzenleme', Color(0xFF0EA5E9),
       ekran: _urunListesiEkrani),
@@ -68,33 +128,32 @@ const _yoneticiIslemleri = [
   _Islem(Icons.warehouse_rounded, 'Depolar',
       'Depoları ve zimmetli stokları yönet', Color(0xFF0D9488),
       ekran: _depolarEkrani),
-  _Islem(Icons.swap_vert_circle_rounded, 'Stok Giriş / Çıkış',
-      'Depolar üzerinden stok giriş-çıkış yap', Color(0xFFF59E0B),
+  _Islem(Icons.swap_vert_circle_rounded, 'Stok Giriş / Çıkış & Transfer',
+      'Dış ticaret alımı, depolar arası transfer veya çıkış yap',
+      Color(0xFFF59E0B),
       ekran: _stokHareketEkrani),
+  _Islem(Icons.history_rounded, 'Stok Hareketleri',
+      'Giriş, çıkış ve transfer geçmişini gör', Color(0xFF6366F1),
+      ekran: _stokHareketGecmisiEkrani),
   _Islem(Icons.person_add_alt_1_rounded, 'Yeni Kullanıcı Ekle',
       'Yönetici veya çalışan hesabı aç', Color(0xFF7C3AED),
       ekran: _kullaniciEkleEkrani),
-        _Islem(Icons.history_rounded, 'Stok Hareketleri',
-      'Giriş ve çıkış geçmişini gör', Color(0xFF6366F1),
-      ekran: _stokHareketGecmisiEkrani),
 ];
 
+/// Web projesindeki Çalışan yetkilerine birebir uygun işlemler:
+/// Yalnızca Stok Sorgula, Satış Yap ve Kritik Stok Bildir (Stok Talebi).
+/// Depo yönetimi, stok giriş/transfer ve stok hareket geçmişi yalnızca Yöneticiye aittir.
 const _calisanIslemleri = [
-  _Islem(Icons.point_of_sale_rounded, 'Satış Yap (Stok Çıkışı)',
-      'Depodan ürün çıkışı / satış kaydı gir', Color(0xFFE11D48),
-      ekran: _satisYapEkrani),
-  _Islem(Icons.swap_vert_circle_rounded, 'Stok Giriş / Çıkış',
-      'Depolara stok giriş veya çıkış işlemi yap', Color(0xFF4F46E5),
-      ekran: _stokHareketEkrani),
   _Islem(Icons.search_rounded, 'Stok Sorgula',
-      'Ürün ve depo stok durumunu gör', Color(0xFF0D9488),
+      'Ürünlerin barkod, kategori ve depo stok durumunu gör', Color(0xFF4F46E5),
       ekran: _urunListesiEkrani),
-  _Islem(Icons.warehouse_rounded, 'Depolar',
-      'Depoları ve zimmetli ürünleri görüntüle', Color(0xFF0EA5E9),
-      ekran: _depolarEkrani),
-        _Islem(Icons.history_rounded, 'Stok Hareketleri',
-      'Giriş ve çıkış geçmişini gör', Color(0xFF6366F1),
-      ekran: _stokHareketGecmisiEkrani),
+  _Islem(Icons.point_of_sale_rounded, 'Satış Yap',
+      'Satılan ürünü ve depoyu seçerek stoktan otomatik düş', Color(0xFF16A34A),
+      ekran: _satisYapEkrani),
+  _Islem(Icons.notification_important_outlined, 'Kritik Stok Bildir / Taleplerim',
+      'Kritik stoktaki ürünleri yöneticiye bildir ve taleplerini takip et',
+      Color(0xFFE11D48),
+      ekran: _stokTalebiOlusturEkrani, rozetSayisi: _kritikSayisi),
 ];
 
 /// Role göre doğru ana ekranı seçer.
@@ -145,7 +204,8 @@ class _AnaIskeletDurum extends State<_AnaIskelet> {
   String? _hata;
   bool _yukleniyor = true;
 
-  String get _rolMetni => widget.oturum.yoneticiMi ? 'Yönetici' : 'Çalışan';
+  bool get _yoneticiMi => widget.oturum.yoneticiMi;
+  String get _rolMetni => _yoneticiMi ? 'Yönetici' : 'Çalışan';
 
   String get _gorunenAd {
     final ad = widget.oturum.adSoyad.trim();
@@ -183,14 +243,18 @@ class _AnaIskeletDurum extends State<_AnaIskelet> {
     }
   }
 
+  Future<void> _ekranAc(Widget ekran) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ekran));
+    if (mounted) _ozetiYukle();
+  }
+
   Future<void> _islemAc(_Islem islem) async {
     final ekran = islem.ekran;
     if (ekran == null) {
       _yakinda(islem.baslik);
       return;
     }
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ekran()));
-    if (mounted) _ozetiYukle();
+    await _ekranAc(ekran());
   }
 
   void _yakinda(String ad) {
@@ -279,9 +343,98 @@ class _AnaIskeletDurum extends State<_AnaIskelet> {
     );
   }
 
+  Widget? _uyariBanneri() {
+    final ozet = _ozet;
+    if (ozet == null) return null;
+
+    if (_yoneticiMi && ozet.toplamBekleyenTalepSayisi > 0) {
+      final parcalar = <String>[
+        if (ozet.bekleyenStokTalebiSayisi > 0)
+          '${ozet.bekleyenStokTalebiSayisi} stok talebi',
+        if (ozet.bekleyenKayitTalebiSayisi > 0)
+          '${ozet.bekleyenKayitTalebiSayisi} yeni kayıt talebi',
+      ];
+      final baslangicSekme = ozet.bekleyenStokTalebiSayisi == 0 ? 1 : 0;
+      return Card(
+        color: const Color(0xFFFFFBEB),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              const Icon(Icons.notifications_active_rounded,
+                  color: Color(0xFFD97706)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Onayınızı bekleyen ${parcalar.join(' ve ')} bulunuyor.',
+                  style: const TextStyle(
+                    color: Color(0xFF92400E),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFD97706),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                onPressed: () => _ekranAc(
+                  YoneticiTaleplerEkrani(
+                    baslangicSekme: baslangicSekme,
+                    baslangicDurum: 'Beklemede',
+                  ),
+                ),
+                child: const Text('İncele'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (!_yoneticiMi && ozet.kritikStokUrunSayisi > 0) {
+      return Card(
+        color: const Color(0xFFFEF2F2),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Color(0xFFE11D48)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '${ozet.kritikStokUrunSayisi} ürün kritik stok seviyesinde.',
+                  style: const TextStyle(
+                    color: Color(0xFF991B1B),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFE11D48),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                onPressed: () => _ekranAc(const StokTalebiOlusturEkrani()),
+                child: const Text('Bildir'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return null;
+  }
+
   Widget _istatistikKarti(_Istatistik ist) {
     final deger = _ozet == null ? null : ist.deger(_ozet!);
-    final renk = ist.uyari && (deger ?? 0) == 0 ? const Color(0xFF16A34A) : ist.renk;
+    final renk =
+        ist.uyari && (deger ?? 0) == 0 ? const Color(0xFF16A34A) : ist.renk;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -320,6 +473,38 @@ class _AnaIskeletDurum extends State<_AnaIskelet> {
             const SizedBox(height: 2),
             Text(ist.baslik,
                 style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
+            if (deger != null &&
+                deger > 0 &&
+                ist.aksiyonEtiketi != null &&
+                ist.aksiyonEkrani != null) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: renk,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 6),
+                    minimumSize: const Size(0, 34),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  onPressed: () => _ekranAc(ist.aksiyonEkrani!()),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(ist.aksiyonEtiketi!),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.arrow_forward_rounded, size: 15),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -348,6 +533,9 @@ class _AnaIskeletDurum extends State<_AnaIskelet> {
   }
 
   Widget _islemKarti(_Islem islem) {
+    final rozet =
+        (_ozet != null && islem.rozetSayisi != null) ? islem.rozetSayisi!(_ozet!) : 0;
+
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -379,6 +567,25 @@ class _AnaIskeletDurum extends State<_AnaIskelet> {
                   ],
                 ),
               ),
+              if (rozet > 0) ...[
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: islem.renk,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '$rozet',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
               Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400),
             ],
           ),
@@ -395,6 +602,8 @@ class _AnaIskeletDurum extends State<_AnaIskelet> {
 
   @override
   Widget build(BuildContext context) {
+    final banner = _uyariBanneri();
+
     return Scaffold(
       appBar: AppBar(title: const Text('Stok Takip')),
       drawer: Drawer(
@@ -448,6 +657,21 @@ class _AnaIskeletDurum extends State<_AnaIskelet> {
               ListTile(
                 leading: Icon(islem.ikon),
                 title: Text(islem.baslik),
+                trailing: (_ozet != null &&
+                        islem.rozetSayisi != null &&
+                        islem.rozetSayisi!(_ozet!) > 0)
+                    ? CircleAvatar(
+                        radius: 11,
+                        backgroundColor: islem.renk,
+                        child: Text(
+                          '${islem.rozetSayisi!(_ozet!)}',
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800),
+                        ),
+                      )
+                    : null,
                 onTap: () {
                   Navigator.of(context).pop();
                   _islemAc(islem);
@@ -469,6 +693,10 @@ class _AnaIskeletDurum extends State<_AnaIskelet> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             _karsilamaKarti(),
+            if (banner != null) ...[
+              const SizedBox(height: 14),
+              banner,
+            ],
             if (_hata != null) ...[
               const SizedBox(height: 16),
               Card(

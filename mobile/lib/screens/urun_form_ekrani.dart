@@ -33,6 +33,8 @@ class _UrunFormEkraniState extends State<UrunFormEkrani> {
 
   List<Kategori> _kategoriler = [];
   List<Depo> _depolar = [];
+  List<UrunDepoStok> _depoKritikSatirlari = [];
+  final Map<int, TextEditingController> _depoKritikCtrls = {};
   int? _seciliKategoriId;
   int? _seciliDepoId;
   String? _atanacakKod;
@@ -74,7 +76,23 @@ class _UrunFormEkraniState extends State<UrunFormEkrani> {
     _aciklamaCtrl.dispose();
     _kritikCtrl.dispose();
     _miktarCtrl.dispose();
+    for (final ctrl in _depoKritikCtrls.values) {
+      ctrl.dispose();
+    }
     super.dispose();
+  }
+
+  void _depoKritikControllerlariniHazirla(List<UrunDepoStok> depolar) {
+    final sirali = [...depolar]..sort((a, b) => a.depoAdi.compareTo(b.depoAdi));
+    for (final ctrl in _depoKritikCtrls.values) {
+      ctrl.dispose();
+    }
+    _depoKritikCtrls.clear();
+    for (final d in sirali) {
+      _depoKritikCtrls[d.depoId] =
+          TextEditingController(text: '${d.kritikSeviye}');
+    }
+    _depoKritikSatirlari = sirali;
   }
 
   Future<void> _listeleriYukle() async {
@@ -86,19 +104,26 @@ class _UrunFormEkraniState extends State<UrunFormEkrani> {
       final istekler = <Future<dynamic>>[
         _kategoriServisi.listele(),
         _depoServisi.listele(),
-        if (!_duzenlemeModu) _urunServisi.sonrakiKoduGetir(),
+        if (_duzenlemeModu)
+          _urunServisi.getir(widget.duzenlenecekUrun!.id)
+        else
+          _urunServisi.sonrakiKoduGetir(),
       ];
       final sonuclar = await Future.wait(istekler);
       if (!mounted) return;
 
       final kategoriler = sonuclar[0] as List<Kategori>;
       final depolar = sonuclar[1] as List<Depo>;
-      final sonrakiKod = !_duzenlemeModu ? sonuclar[2] as String : _atanacakKod;
 
       setState(() {
         _kategoriler = kategoriler;
         _depolar = depolar;
-        _atanacakKod = sonrakiKod;
+        if (_duzenlemeModu) {
+          final guncelUrun = sonuclar[2] as Urun;
+          _depoKritikControllerlariniHazirla(guncelUrun.depoStoklari);
+        } else {
+          _atanacakKod = sonuclar[2] as String;
+        }
         if (_seciliKategoriId == null && kategoriler.isNotEmpty) {
           _seciliKategoriId = kategoriler.first.id;
         }
@@ -297,6 +322,15 @@ class _UrunFormEkraniState extends State<UrunFormEkrani> {
     try {
       final kritik = int.parse(_kritikCtrl.text.trim());
       if (_duzenlemeModu) {
+        final depoKritikleri = _depoKritikSatirlari.map((d) {
+          final deger =
+              int.tryParse(_depoKritikCtrls[d.depoId]?.text.trim() ?? '') ?? 0;
+          return {
+            'depoId': d.depoId,
+            'kritikStokSeviyesi': deger.clamp(0, 1000000),
+          };
+        }).toList();
+
         final guncellenen = await _urunServisi.guncelle(
           id: widget.duzenlenecekUrun!.id,
           ad: _adCtrl.text.trim(),
@@ -305,10 +339,15 @@ class _UrunFormEkraniState extends State<UrunFormEkrani> {
           kritikStokSeviyesi: kritik,
           fotografBase64: _yeniFotografBase64,
           fotografiKaldir: _fotografiKaldir,
+          depoKritikleri: depoKritikleri,
         );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('"${guncellenen.ad}" güncellendi.')),
+          SnackBar(
+            content: Text(
+              '"${guncellenen.ad}" ve depo kritik seviyeleri güncellendi.',
+            ),
+          ),
         );
         Navigator.of(context).pop(guncellenen);
       } else {
@@ -484,7 +523,8 @@ class _UrunFormEkraniState extends State<UrunFormEkrani> {
                         children: [
                           Expanded(
                             child: DropdownButtonFormField<int>(
-                              value: _kategoriler
+                              key: ValueKey('urun_kat_$_seciliKategoriId'),
+                              initialValue: _kategoriler
                                       .any((k) => k.id == _seciliKategoriId)
                                   ? _seciliKategoriId
                                   : null,
@@ -519,7 +559,7 @@ class _UrunFormEkraniState extends State<UrunFormEkrani> {
                         decoration: const InputDecoration(
                           labelText: 'Kritik Stok Seviyesi *',
                           helperText:
-                              'Stok bu miktara veya altına düştüğünde kritik uyarı verir.',
+                              'Stok bu miktarın altına düştüğünde kritik uyarı verir.',
                           prefixIcon:
                               Icon(Icons.notification_important_outlined),
                         ),
@@ -531,6 +571,41 @@ class _UrunFormEkraniState extends State<UrunFormEkrani> {
                           return null;
                         },
                       ),
+                      if (_duzenlemeModu && _depoKritikSatirlari.isNotEmpty) ...[
+                        const SizedBox(height: 20),
+                        const Text(
+                          'Depo Bazlı Kritik Stok Seviyeleri',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Her depo için ayrı kritik stok eşiği belirleyebilirsiniz. Takip edilmesini istemediğiniz depoları 0 bırakın.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
+                            child: Column(
+                              children: [
+                                for (var i = 0;
+                                    i < _depoKritikSatirlari.length;
+                                    i++) ...[
+                                  if (i > 0) const Divider(height: 18),
+                                  _depoKritikSatiri(_depoKritikSatirlari[i]),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                       if (!_duzenlemeModu) ...[
                         const SizedBox(height: 20),
                         const Text(
@@ -545,7 +620,8 @@ class _UrunFormEkraniState extends State<UrunFormEkrani> {
                           children: [
                             Expanded(
                               child: DropdownButtonFormField<int>(
-                                value: _depolar
+                                key: ValueKey('urun_depo_$_seciliDepoId'),
+                                initialValue: _depolar
                                         .any((d) => d.id == _seciliDepoId)
                                     ? _seciliDepoId
                                     : null,
@@ -641,6 +717,58 @@ class _UrunFormEkraniState extends State<UrunFormEkrani> {
                 ),
               ),
             ),
+    );
+  }
+
+  Widget _depoKritikSatiri(UrunDepoStok depo) {
+    final ctrl = _depoKritikCtrls[depo.depoId];
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                depo.depoAdi,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Mevcut stok: ${depo.miktar} adet',
+                style: TextStyle(
+                  color: Colors.grey.shade600,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 110,
+          child: TextFormField(
+            controller: ctrl,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.end,
+            decoration: const InputDecoration(
+              labelText: 'Kritik',
+              isDense: true,
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            ),
+            validator: (v) {
+              final sayi = int.tryParse((v ?? '').trim());
+              if (sayi == null || sayi < 0 || sayi > 1000000) {
+                return '≥ 0';
+              }
+              return null;
+            },
+          ),
+        ),
+      ],
     );
   }
 }

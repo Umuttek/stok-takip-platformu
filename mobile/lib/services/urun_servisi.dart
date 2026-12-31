@@ -55,6 +55,7 @@ class UrunServisi {
     required int kritikStokSeviyesi,
     String? fotografBase64,
     bool fotografiKaldir = false,
+    List<Map<String, int>>? depoKritikleri,
   }) async {
     final cevap = await _api.put('/api/urunler/$id', {
       'ad': ad,
@@ -64,9 +65,24 @@ class UrunServisi {
       if (fotografBase64 != null && fotografBase64.isNotEmpty)
         'fotografBase64': fotografBase64,
       'fotografiKaldir': fotografiKaldir,
+      if (depoKritikleri != null && depoKritikleri.isNotEmpty)
+        'depoKritikleri': depoKritikleri,
     });
     return Urun.fromJson(cevap as Map<String, dynamic>);
   }
+
+  Future<Urun> depoKritikGuncelle({
+    required int urunId,
+    required int depoId,
+    required int kritikStokSeviyesi,
+  }) async {
+    final cevap = await _api.put('/api/urunler/$urunId/depo-kritik', {
+      'depoId': depoId,
+      'kritikStokSeviyesi': kritikStokSeviyesi,
+    });
+    return Urun.fromJson(cevap as Map<String, dynamic>);
+  }
+
   Future<void> sil(int id) async {
     await _api.delete('/api/urunler/$id');
   }

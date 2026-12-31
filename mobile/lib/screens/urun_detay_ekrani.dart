@@ -5,7 +5,9 @@ import '../models/urun.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/urun_servisi.dart';
+import 'satis_yap_ekrani.dart';
 import 'stok_hareket_ekrani.dart';
+import 'stok_talebi_olustur_ekrani.dart';
 import 'urun_form_ekrani.dart';
 
 class UrunDetayEkrani extends StatefulWidget {
@@ -111,6 +113,114 @@ class _UrunDetayEkraniState extends State<UrunDetayEkrani> {
     if (mounted) _guncelVeriyiGetir();
   }
 
+  Future<void> _satisYapAc({int? depoId}) async {
+    final stokluIlkDepo = _urun.depoStoklari
+        .where((d) => d.miktar > 0)
+        .firstOrNull
+        ?.depoId;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SatisYapEkrani(
+          baslangicUrunId: _urun.id,
+          baslangicDepoId: depoId ?? stokluIlkDepo,
+        ),
+      ),
+    );
+    if (mounted) _guncelVeriyiGetir();
+  }
+
+  Future<void> _yoneticiyeBildirAc({int? depoId}) async {
+    final kritikIlkDepo = _urun.kritikDepolar.firstOrNull?.depoId;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => StokTalebiOlusturEkrani(
+          baslangicUrunId: _urun.id,
+          baslangicDepoId: depoId ?? kritikIlkDepo,
+        ),
+      ),
+    );
+    if (mounted) _guncelVeriyiGetir();
+  }
+
+  Future<void> _depoKritikDuzenle(UrunDepoStok depo) async {
+    final ctrl = TextEditingController(text: '${depo.kritikSeviye}');
+    final formKey = GlobalKey<FormState>();
+
+    final yeniDeger = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${depo.depoAdi} Kritik Seviyesi'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Mevcut depo stoğu: ${depo.miktar} adet.\n'
+                'Takip edilmesini istemiyorsanız 0 girin.',
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: ctrl,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Kritik Stok Seviyesi',
+                  prefixIcon: Icon(Icons.notification_important_outlined),
+                ),
+                validator: (v) {
+                  final sayi = int.tryParse((v ?? '').trim());
+                  if (sayi == null || sayi < 0 || sayi > 1000000) {
+                    return '0 ile 1.000.000 arasında bir sayı girin.';
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!formKey.currentState!.validate()) return;
+              Navigator.of(ctx).pop(int.parse(ctrl.text.trim()));
+            },
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+
+    if (yeniDeger == null || !mounted) return;
+    try {
+      final guncel = await _servis.depoKritikGuncelle(
+        urunId: _urun.id,
+        depoId: depo.depoId,
+        kritikStokSeviyesi: yeniDeger,
+      );
+      if (!mounted) return;
+      setState(() => _urun = guncel);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '"${depo.depoAdi}" deposu kritik seviyesi $yeniDeger adet olarak güncellendi.',
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.mesaj)));
+    }
+  }
+
   Uint8List? _fotografCoz() {
     if (!_urun.fotografiVar) return null;
     try {
@@ -200,7 +310,11 @@ class _UrunDetayEkraniState extends State<UrunDetayEkrani> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Bu ürünün mevcut stoğu kritik seviyenin (${_urun.kritikStokSeviyesi}) altında veya bu seviyeye eşit.',
+                        _urun.kritikDepolar.isNotEmpty
+                            ? 'Depo Kritik Stok Uyarısı: '
+                                '${_urun.kritikDepolar.map((d) => '${d.depoAdi} (${d.miktar}/${d.kritikSeviye})').join(', ')} '
+                                '${_urun.kritikDepolar.length == 1 ? 'deposunda' : 'depolarında'} kritik seviyenin altında.'
+                            : 'Bu ürünün mevcut stoğu kritik seviyenin (${_urun.kritikStokSeviyesi}) altında.',
                         style: TextStyle(
                           color: Colors.orange.shade900,
                           fontWeight: FontWeight.w600,
@@ -217,9 +331,9 @@ class _UrunDetayEkraniState extends State<UrunDetayEkrani> {
               children: [
                 Expanded(
                   child: _stokSayacKarti(
-                    baslik: 'Mevcut Miktar',
+                    baslik: 'Toplam Stok',
                     deger: '${_urun.mevcutMiktar}',
-                    altYazi: 'Toplam stok adeti',
+                    altYazi: 'Tüm depolar toplamı',
                     ikon: Icons.inventory_2_rounded,
                     renk: kritik ? durumRenk : anaRenk,
                   ),
@@ -227,42 +341,74 @@ class _UrunDetayEkraniState extends State<UrunDetayEkrani> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: _stokSayacKarti(
-                    baslik: 'Kritik Stok Seviyesi',
-                    deger: '${_urun.kritikStokSeviyesi}',
-                    altYazi: 'Uyarı eşiği',
+                    baslik: 'Kritik Depo',
+                    deger: '${_urun.kritikDepolar.length}',
+                    altYazi: 'Depo bazlı eşiğe göre',
                     ikon: Icons.notification_important_outlined,
-                    renk: const Color(0xFF6366F1),
+                    renk: _urun.kritikDepolar.isNotEmpty
+                        ? const Color(0xFFE11D48)
+                        : const Color(0xFF16A34A),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _stokHareketAc('Giris'),
-                    icon: const Icon(Icons.add_circle_outline,
-                        color: Color(0xFF0D9488)),
-                    label: const Text('Stok Girişi'),
+            if (_yoneticiMi)
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _stokHareketAc('Giris'),
+                      icon: const Icon(Icons.add_circle_outline,
+                          color: Color(0xFF0D9488)),
+                      label: const Text('Giriş / Transfer'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _stokHareketAc('Cikis'),
-                    icon: const Icon(Icons.remove_circle_outline,
-                        color: Color(0xFFE11D48)),
-                    label: const Text('Stok Çıkışı'),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _stokHareketAc('Cikis'),
+                      icon: const Icon(Icons.remove_circle_outline,
+                          color: Color(0xFFE11D48)),
+                      label: const Text('Stok Çıkışı'),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF16A34A),
+                      ),
+                      onPressed:
+                          _urun.mevcutMiktar > 0 ? () => _satisYapAc() : null,
+                      icon: const Icon(Icons.point_of_sale_rounded),
+                      label: const Text('Satış Yap'),
+                    ),
+                  ),
+                  if (kritik) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFE11D48),
+                        ),
+                        onPressed: () => _yoneticiyeBildirAc(),
+                        icon: const Icon(Icons.notifications_active_outlined),
+                        label: const Text('Bildir'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             const SizedBox(height: 20),
             const Padding(
               padding: EdgeInsets.only(left: 4, bottom: 10),
               child: Text(
-                'Depo Zimmet Dağılımı',
+                'Depo Zimmet ve Kritik Stok Dağılımı',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
               ),
             ),
@@ -338,7 +484,13 @@ class _UrunDetayEkraniState extends State<UrunDetayEkrani> {
 
   Widget _depoSatiri(UrunDepoStok depo) {
     final stokVar = depo.miktar > 0;
-    final renk = stokVar ? const Color(0xFF0D9488) : Colors.grey;
+    final renk = depo.kritikMi
+        ? const Color(0xFFE11D48)
+        : (stokVar ? const Color(0xFF0D9488) : Colors.grey);
+    final kritikMetni = depo.kritikSeviye > 0
+        ? 'Kritik stok: ${depo.kritikSeviye} adet'
+        : 'Kritik stok: Tanımlı değil (0)';
+
     return ListTile(
       leading: Container(
         padding: const EdgeInsets.all(8),
@@ -352,29 +504,83 @@ class _UrunDetayEkraniState extends State<UrunDetayEkrani> {
           size: 20,
         ),
       ),
-      title: Text(
-        depo.depoAdi,
-        style: TextStyle(
-          fontWeight: FontWeight.w700,
-          color: stokVar ? Colors.black87 : Colors.grey.shade600,
+      title: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            depo.depoAdi,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: stokVar ? Colors.black87 : Colors.grey.shade600,
+            ),
+          ),
+          if (depo.kritikMi)
+            _kucukDurumRozeti('Kritik', const Color(0xFFE11D48))
+          else if (depo.ihtiyacFazlasi > 0)
+            _kucukDurumRozeti('+${depo.ihtiyacFazlasi} fazla',
+                const Color(0xFF0EA5E9)),
+        ],
+      ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text(
+          '${(depo.depoKonum ?? '').isNotEmpty ? '${depo.depoKonum} • ' : ''}$kritikMetni',
+          style: TextStyle(
+            fontSize: 12,
+            color: depo.kritikMi
+                ? const Color(0xFFB91C1C)
+                : Colors.grey.shade700,
+            fontWeight: depo.kritikMi ? FontWeight.w600 : FontWeight.w500,
+          ),
         ),
       ),
-      subtitle: (depo.depoKonum ?? '').isNotEmpty
-          ? Text(depo.depoKonum!)
-          : null,
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: renk.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          '${depo.miktar} adet',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-            color: renk,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: renk.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Text(
+              '${depo.miktar} adet',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: renk,
+              ),
+            ),
           ),
+          if (_yoneticiMi) ...[
+            const SizedBox(width: 2),
+            IconButton(
+              onPressed: () => _depoKritikDuzenle(depo),
+              icon: const Icon(Icons.edit_outlined, size: 19),
+              tooltip: 'Depo kritik seviyesini düzenle',
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _kucukDurumRozeti(String metin, Color renk) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: renk.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        metin,
+        style: TextStyle(
+          color: renk,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -431,7 +637,11 @@ class _UrunDetayEkraniState extends State<UrunDetayEkrani> {
                               ikon: Icons.folder_outlined,
                             ),
                           _rozet(
-                            metin: kritik ? 'Kritik Stok' : 'Stok Yeterli',
+                            metin: kritik
+                                ? (_urun.kritikDepolar.isNotEmpty
+                                    ? '${_urun.kritikDepolar.length} Depoda Kritik'
+                                    : 'Kritik Stok')
+                                : 'Tüm Depolarda Yeterli',
                             renk: durumRenk,
                             ikon: kritik
                                 ? Icons.warning_amber_rounded

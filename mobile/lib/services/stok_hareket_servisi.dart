@@ -22,12 +22,16 @@ class StokHareketServisi {
     required int depoId,
     required String hareketTuru,
     required int miktar,
+    String? hareketKategorisi,
+    int? kaynakDepoId,
   }) async {
     final cevap = await _api.post('/api/stok-hareketleri', {
       'urunId': urunId,
       'depoId': depoId,
       'hareketTuru': hareketTuru,
       'miktar': miktar,
+      if (hareketKategorisi != null) 'hareketKategorisi': hareketKategorisi,
+      if (kaynakDepoId != null) 'kaynakDepoId': kaynakDepoId,
     });
     return StokHareketi.fromJson(cevap as Map<String, dynamic>);
   }
